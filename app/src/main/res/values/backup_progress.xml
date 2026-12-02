@@ -1,0 +1,8 @@
+<resources>
+    <plurals name="backup_progress_pending">
+        <item quantity="one">%d change waiting to upload</item>
+        <item quantity="other">%d changes waiting to upload</item>
+    </plurals>
+    <string name="backup_progress_last">Last successful upload: %1$s</string>
+    <string name="backup_progress_never">No uploads completed yet</string>
+</resources>

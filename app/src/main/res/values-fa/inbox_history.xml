@@ -1,0 +1,10 @@
+<resources>
+    <string name="history_no_matches">نتیجه‌ای پیدا نشد</string>
+    <string name="history_no_results_for">گفتگو یا پیامی برای «%1$s» پیدا نشد.</string>
+    <string name="history_clear">پاک کردن جست‌وجو</string>
+    <string name="history_conversations">گفتگوها</string>
+    <string name="history_messages">پیام‌ها</string>
+    <string name="history_more">پیام‌های بیشتر</string>
+    <string name="history_error">بارگیری پیام‌ها ناموفق بود.</string>
+    <string name="history_retry">تلاش دوباره</string>
+</resources>

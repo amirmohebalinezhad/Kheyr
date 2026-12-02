@@ -1,0 +1,5 @@
+<resources>
+    <string name="thread_mark_read">Mark as read</string>
+    <string name="thread_mark_unread">Mark as unread</string>
+    <string name="thread_unread_no_change">No additional incoming messages to mark unread.</string>
+</resources>

@@ -1,0 +1,7 @@
+<resources>
+    <string name="conversation_sim_choose">Choose a sending SIM for this conversation</string>
+    <string name="conversation_sim_remember">Remember %1$s for this conversation</string>
+    <string name="conversation_sim_forget">Forget the saved SIM</string>
+    <string name="conversation_sim_marked">Saved for this conversation</string>
+    <string name="conversation_sim_unavailable">The saved SIM is unavailable. Select another SIM before sending.</string>
+</resources>

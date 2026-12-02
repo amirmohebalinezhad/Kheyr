@@ -28,8 +28,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -56,15 +54,14 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
-import com.kheyr.sms.api.ApiConfig
+import androidx.compose.ui.res.stringResource
+import com.kheyr.sms.R
 import com.kheyr.sms.onboarding.OnboardingCopy
 import com.kheyr.sms.onboarding.OnboardingGateState
 
@@ -76,19 +73,14 @@ fun KheyrOnboardingFlow(
     step: Int,
     gate: OnboardingGateState,
     signedIn: Boolean,
-    otpPhone: String,
-    otpCode: String,
     appDarkTheme: Boolean,
     onStepChange: (Int) -> Unit,
-    onOtpPhoneChange: (String) -> Unit,
-    onOtpCodeChange: (String) -> Unit,
     onRequestDefault: () -> Unit,
     onRequestPermissions: () -> Unit,
     onOpenSettings: () -> Unit,
     onSkipSync: () -> Unit,
     onEnableSync: () -> Unit,
-    onVerifyOtp: () -> Unit,
-    onRequestOtp: () -> Unit,
+    onSignIn: () -> Unit,
     onFinish: () -> Unit,
 ) {
     val steps = OnboardingCopy.steps
@@ -239,27 +231,11 @@ fun KheyrOnboardingFlow(
                                 OnboardingPermissionRow("Contacts", gate.contactsPermissionGranted)
                                 OnboardingPermissionRow("Notifications", gate.notificationPermissionGranted)
                             }
-                            3 -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                OnboardingField(
-                                    value = otpPhone,
-                                    onValueChange = onOtpPhoneChange,
-                                    label = "Phone number",
-                                    placeholder = "+98 912 000 0000",
-                                    keyboardType = KeyboardType.Phone,
-                                )
-                                OnboardingField(
-                                    value = otpCode,
-                                    onValueChange = onOtpCodeChange,
-                                    label = "Verification code",
-                                    placeholder = "6-digit code",
-                                    keyboardType = KeyboardType.NumberPassword,
-                                )
-                                Text(
-                                    text = "Server: ${ApiConfig.baseUrl}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.4f),
-                                )
-                            }
+                            3 -> OnboardingStatusCard(
+                                complete = signedIn,
+                                completeLabel = stringResource(R.string.account_sign_in_verified),
+                                pendingLabel = stringResource(R.string.account_sign_in_optional),
+                            )
                             4 -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OnboardingPermissionRow("Import existing messages", complete = true)
                                 OnboardingPermissionRow("Download spam rules", complete = true)
@@ -302,15 +278,13 @@ fun KheyrOnboardingFlow(
                         step = step,
                         gate = gate,
                         signedIn = signedIn,
-                        otpCode = otpCode,
                         onStepChange = onStepChange,
                         onRequestDefault = onRequestDefault,
                         onRequestPermissions = onRequestPermissions,
                         onOpenSettings = onOpenSettings,
                         onSkipSync = onSkipSync,
                         onEnableSync = onEnableSync,
-                        onVerifyOtp = onVerifyOtp,
-                        onRequestOtp = onRequestOtp,
+                        onSignIn = onSignIn,
                         onFinish = onFinish,
                     )
                 }
@@ -324,15 +298,13 @@ private fun OnboardingActions(
     step: Int,
     gate: OnboardingGateState,
     signedIn: Boolean,
-    otpCode: String,
     onStepChange: (Int) -> Unit,
     onRequestDefault: () -> Unit,
     onRequestPermissions: () -> Unit,
     onOpenSettings: () -> Unit,
     onSkipSync: () -> Unit,
     onEnableSync: () -> Unit,
-    onVerifyOtp: () -> Unit,
-    onRequestOtp: () -> Unit,
+    onSignIn: () -> Unit,
     onFinish: () -> Unit,
 ) {
     when (step) {
@@ -359,10 +331,7 @@ private fun OnboardingActions(
             )
         }
         3 -> {
-            OnboardingSecondary(label = "Send verification code", onClick = onRequestOtp)
-            if (otpCode.isNotBlank()) {
-                OnboardingPrimary(label = "Verify code", onClick = onVerifyOtp)
-            }
+            if (!signedIn) OnboardingSecondary(label = stringResource(R.string.account_sign_in), onClick = onSignIn)
             OnboardingPrimary(
                 label = "Enable encrypted sync",
                 onClick = onEnableSync,
@@ -544,53 +513,6 @@ private fun StatusGlyph(complete: Boolean) {
             contentDescription = null,
             tint = if (complete) OnboardingInk else Color.White.copy(alpha = 0.65f),
             modifier = Modifier.size(14.dp),
-        )
-    }
-}
-
-@Composable
-private fun OnboardingField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    label: String,
-    placeholder: String,
-    keyboardType: KeyboardType,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = Color.White.copy(alpha = 0.65f),
-        )
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
-            cursorBrush = SolidColor(OnboardingMint),
-            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-            modifier = Modifier.fillMaxWidth(),
-            decorationBox = { innerTextField ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color.White.copy(alpha = 0.07f))
-                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
-                        .padding(horizontal = 15.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    if (value.isEmpty()) {
-                        Text(
-                            text = placeholder,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = Color.White.copy(alpha = 0.35f),
-                        )
-                    }
-                    innerTextField()
-                }
-            },
         )
     }
 }

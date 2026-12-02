@@ -13,16 +13,32 @@ object ThreadListOptimisticUpdate {
         thread: SmsThread,
         action: ThreadBulkAction,
         target: Boolean? = null,
+    ): List<SmsThread> = applyAction(threads, setOf(thread.id), action, target ?: when (action) {
+        ThreadBulkAction.Archive -> !thread.isArchived
+        ThreadBulkAction.MarkSpam -> !thread.isSpam
+        ThreadBulkAction.Mute -> !thread.isMuted
+        else -> false
+    })
+
+    fun applyAction(
+        threads: List<SmsThread>,
+        selectedIds: Set<Long>,
+        action: ThreadBulkAction,
+        target: Boolean,
     ): List<SmsThread> = when (action) {
-        ThreadBulkAction.MarkRead -> threads.map { if (it.id == thread.id) it.copy(unreadCount = 0) else it }
-        ThreadBulkAction.Archive -> threads.map { if (it.id == thread.id) it.copy(isArchived = target ?: !thread.isArchived) else it }
-        ThreadBulkAction.MarkSpam -> threads.map { if (it.id == thread.id) it.copy(isSpam = target ?: !thread.isSpam) else it }
-        ThreadBulkAction.Mute -> threads.map { if (it.id == thread.id) it.copy(isMuted = target ?: !thread.isMuted) else it }
-        ThreadBulkAction.Delete -> threads.filterNot { it.id == thread.id }
+        ThreadBulkAction.MarkRead -> threads.map { if (it.id in selectedIds) it.copy(unreadCount = 0) else it }
+        ThreadBulkAction.MarkUnread -> threads // Read the real count after identifying an eligible incoming SMS.
+        ThreadBulkAction.Archive -> threads.map { if (it.id in selectedIds) it.copy(isArchived = target) else it }
+        ThreadBulkAction.MarkSpam -> threads.map { if (it.id in selectedIds) it.copy(isSpam = target) else it }
+        ThreadBulkAction.Mute -> threads.map { if (it.id in selectedIds) it.copy(isMuted = target) else it }
+        ThreadBulkAction.Delete -> threads.filterNot { it.id in selectedIds }
     }
 
-    fun applyPin(threads: List<SmsThread>, thread: SmsThread, pinned: Boolean): List<SmsThread> = threads.map {
-        if (it.id == thread.id) it.copy(isPinned = pinned, pinnedAt = if (pinned) Instant.now() else null) else it
+    fun applyPin(threads: List<SmsThread>, thread: SmsThread, pinned: Boolean): List<SmsThread> =
+        applyPin(threads, setOf(thread.id), pinned)
+
+    fun applyPin(threads: List<SmsThread>, selectedIds: Set<Long>, pinned: Boolean): List<SmsThread> = threads.map {
+        if (it.id in selectedIds) it.copy(isPinned = pinned, pinnedAt = if (pinned) Instant.now() else null) else it
     }
 
     fun visibleInFolder(thread: SmsThread, folder: ThreadFolder): Boolean = when (folder) {

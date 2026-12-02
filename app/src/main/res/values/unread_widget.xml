@@ -1,0 +1,10 @@
+<resources>
+    <string name="unread_widget_name">Unread inbox count</string>
+    <string name="unread_widget_description">Shows the unread message count. Tap to open unread conversations.</string>
+    <string name="unread_widget_unavailable" translatable="false">—</string>
+    <string name="unread_widget_draft">Your draft is open. Return to the inbox when you finish editing.</string>
+    <plurals name="unread_widget_count">
+        <item quantity="one">%d unread inbox message. Open unread conversations.</item>
+        <item quantity="other">%d unread inbox messages. Open unread conversations.</item>
+    </plurals>
+</resources>

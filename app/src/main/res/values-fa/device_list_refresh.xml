@@ -1,0 +1,7 @@
+<resources>
+    <string name="device_list_title">رایانه‌های متصل</string>
+    <string name="device_list_refresh">تازه‌سازی</string>
+    <string name="device_list_failed">فهرست رایانه‌های متصل بررسی نشد. اتصال را بررسی کنید و دوباره تازه‌سازی کنید.</string>
+    <string name="device_list_signed_out">برای دیدن رایانه‌های متصل، وارد حساب شوید.</string>
+    <string name="device_list_last_active">آخرین فعالیت: %1$s</string>
+</resources>

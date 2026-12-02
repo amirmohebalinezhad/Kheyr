@@ -1,0 +1,20 @@
+<resources>
+    <string name="sender_labels">Labels</string>
+    <string name="sender_label">Sender label</string>
+    <string name="label_add">Add label</string>
+    <string name="label_new_name">New label name</string>
+    <string name="label_create">Create label</string>
+    <string name="label_apply_new">Create and apply</string>
+    <string name="label_clear_sender">Remove label from this sender</string>
+    <string name="label_error">Could not save your label changes.</string>
+    <string name="label_selected">Selected</string>
+    <string name="label_delete_named">Delete label “%1$s”?</string>
+    <string name="label_delete_detail">This removes the label from every sender that uses it.</string>
+    <string name="label_delete">Delete label</string>
+    <string name="label_filter_one">Label · %1$s</string>
+    <string name="label_filter_multiple">Labels · %1$d</string>
+    <string name="label_all">All labels</string>
+    <string name="label_manage">Manage labels</string>
+    <string name="label_empty">No matching conversations</string>
+    <string name="label_empty_detail">No conversations in this folder match the selected labels and filters.</string>
+</resources>

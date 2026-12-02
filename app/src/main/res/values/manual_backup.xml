@@ -1,0 +1,11 @@
+<resources>
+    <string name="backup_now">Back up now</string>
+    <string name="backup_now_pair">Link this phone to your account to start a backup.</string>
+    <string name="backup_now_wait">Backup queued. It will run when a network is available.</string>
+    <string name="backup_now_wait_unmetered">Backup queued for an unmetered network.</string>
+    <string name="backup_now_running">Processing the encrypted backup…</string>
+    <string name="backup_now_retry">The last attempt failed. Another attempt is scheduled.</string>
+    <string name="backup_now_complete">Backup complete. The queued changes for this run have been processed.</string>
+    <string name="backup_now_failed">Backup could not finish. Pending changes are kept for another attempt.</string>
+    <string name="backup_now_cancelled">Backup canceled.</string>
+</resources>

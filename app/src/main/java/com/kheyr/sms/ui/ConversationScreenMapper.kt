@@ -1,12 +1,14 @@
 package com.kheyr.sms.ui
 
 import com.kheyr.sms.data.MessageDirection
+import com.kheyr.sms.contacts.PhoneNumberNormalizer
 import com.kheyr.sms.data.MessageStatus
-import com.kheyr.sms.util.JalaliDateFormatter
+import com.kheyr.sms.util.ConversationDates
 import com.kheyr.sms.util.OtpDetector
 import com.kheyr.sms.data.SmsMessage
 import com.kheyr.sms.data.SmsThread
 import com.kheyr.sms.telephony.SimCard
+import com.kheyr.sms.telephony.SimBadgeResolver
 import java.time.Instant
 
 data class ConversationMessageRow(
@@ -19,9 +21,14 @@ data class ConversationMessageRow(
     val timestamp: Instant = Instant.EPOCH,
     val direction: MessageDirection = MessageDirection.Incoming,
     val status: MessageStatus = MessageStatus.Received,
+    val address: String = "",
+    val simName: String? = null,
+    val category: ConversationCategory = ConversationCategory.Uncategorized,
+    val telephonyId: Long? = null,
 )
 
 data class ConversationScreenModel(
+    val threadId: Long,
     val header: ConversationHeader,
     val messages: List<ConversationMessageRow>,
     val composer: SmsComposerState,
@@ -30,10 +37,17 @@ data class ConversationScreenModel(
 class ConversationScreenMapper(
     private val headerMapper: ConversationHeaderMapper = ConversationHeaderMapper(),
 ) {
-    fun map(thread: SmsThread, messages: List<SmsMessage>, sims: List<SimCard>, composer: SmsComposerState): ConversationScreenModel =
+    fun map(
+        thread: SmsThread,
+        messages: List<SmsMessage>,
+        sims: List<SimCard>,
+        composer: SmsComposerState,
+        dates: ConversationDates = ConversationDates(),
+    ): ConversationScreenModel =
         ConversationScreenModel(
+            threadId = thread.id,
             header = header(thread, messages.size, sims),
-            messages = messages.map(::mapMessage),
+            messages = messages.map { mapMessage(it, sims, dates) },
             composer = composer,
         )
 
@@ -51,12 +65,13 @@ class ConversationScreenMapper(
             sims,
         )
 
-    private fun mapMessage(message: SmsMessage): ConversationMessageRow = ConversationMessageRow(
+    private fun mapMessage(message: SmsMessage, sims: List<SimCard>, dates: ConversationDates): ConversationMessageRow = ConversationMessageRow(
         id = message.id,
         body = message.body,
         layout = ConversationBubbleLayoutResolver.resolve(message.direction, message.body),
-        timeLabel = JalaliDateFormatter.format(message.timestamp),
-        showRetry = message.direction == MessageDirection.Outgoing && message.status == MessageStatus.Failed,
+        timeLabel = dates.messageTime(message.timestamp),
+        showRetry = message.direction == MessageDirection.Outgoing && message.status == MessageStatus.Failed &&
+            PhoneNumberNormalizer.supportsSmsReply(message.address),
         copyableCode = if (message.direction == MessageDirection.Incoming) {
             OtpDetector.findCopyableCode(message.body)
         } else {
@@ -65,5 +80,9 @@ class ConversationScreenMapper(
         timestamp = message.timestamp,
         direction = message.direction,
         status = message.status,
+        address = message.address,
+        simName = SimBadgeResolver.badge(message.simSlot, sims),
+        category = ConversationCategory.from(message.categoryId),
+        telephonyId = message.telephonyId,
     )
 }

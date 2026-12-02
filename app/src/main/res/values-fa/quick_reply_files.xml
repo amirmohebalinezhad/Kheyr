@@ -1,0 +1,12 @@
+<resources>
+    <string name="quick_reply_file_scope">با یک فایل JSON خوانا از پاسخ‌های آماده نسخه بردارید یا آن‌ها را وارد کنید. فایل فقط متن الگوها را در بر می‌گیرد.</string>
+    <string name="quick_reply_import">واردکردن پاسخ‌ها از فایل</string>
+    <string name="quick_reply_export">ذخیرهٔ پاسخ‌ها در فایل</string>
+    <string name="quick_reply_import_failed">فایل وارد نشد. یک فایل پاسخ‌های آمادهٔ خیر با حداکثر ۵۰۰ پاسخ و حجم حداکثر ۵۱۲ کیبی‌بایت انتخاب کنید.</string>
+    <string name="quick_reply_export_failed">ذخیرهٔ فایل ممکن نشد. محل ذخیره و فضای خالی را بررسی کنید. حد هر فایل ۵۰۰ پاسخ و ۵۱۲ کیبی‌بایت است.</string>
+    <string name="quick_reply_imported">پاسخ‌ها به مجموعهٔ شما اضافه شدند.</string>
+    <string name="quick_reply_exported">فایل پاسخ‌های آماده ذخیره شد.</string>
+    <string name="quick_reply_import_count">پاسخ‌های جدید: %1$d. پاسخ‌های موجود در مجموعه: %2$d. پاسخ‌های قبلی شما حفظ می‌شوند.</string>
+    <string name="quick_reply_import_confirm">افزودن پاسخ‌های جدید</string>
+    <string name="quick_reply_nothing_new">این فایل پاسخی برای افزودن به مجموعه ندارد.</string>
+</resources>

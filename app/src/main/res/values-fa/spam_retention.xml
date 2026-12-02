@@ -1,0 +1,12 @@
+<resources>
+    <string name="spam_cleanup_title">پاک‌سازی</string>
+    <string name="spam_retention">حذف خودکار هرزنامه‌ها</string>
+    <string name="spam_retention_never">هرگز</string>
+    <plurals name="spam_retention_days">
+        <item quantity="one">%1$d روز</item>
+        <item quantity="other">%1$d روز</item>
+    </plurals>
+    <string name="spam_retention_counting">در حال شمارش پیام‌های قدیمی‌تر از این بازه…</string>
+    <string name="spam_retention_preview">هرزنامه‌های قدیمی قابل حذف: %1$d. پیام‌های ذخیره‌شده‌ای که حفظ می‌شوند: %2$d.</string>
+    <string name="spam_retention_off">پاک‌سازی خودکار خاموش است. همهٔ هرزنامه‌ها حفظ می‌شوند.</string>
+</resources>

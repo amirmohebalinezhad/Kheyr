@@ -13,6 +13,8 @@ data class SmsSendRequest(
     val body: String,
     val subscriptionId: Int? = null,
     val messageId: Long? = null,
+    val scheduledId: String? = null,
+    val scheduledRevision: Int = 0,
 )
 
 data class SmsSendResult(

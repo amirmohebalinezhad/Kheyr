@@ -1,0 +1,11 @@
+<resources>
+    <string name="support_diag_title">گزارش برای پشتیبانی</string>
+    <string name="support_diag_summary">پیش‌نمایش نسخه، دسترسی پیامک، تعداد سیم‌کارت و وضعیت اعلان‌ها</string>
+    <string name="support_diag_yes">بله</string>
+    <string name="support_diag_no">خیر</string>
+    <string name="support_diag_unknown">در دسترس نیست</string>
+    <string name="support_diag_copy">کپی گزارش</string>
+    <string name="support_diag_loading">در حال بررسی تنظیمات دستگاه…</string>
+    <string name="support_diag_unavailable">خواندن وضعیت دسترسی‌های برنامه ممکن نشد.</string>
+    <string name="support_diag_report">خیر %1$s · اندروید API %2$d\nبرنامهٔ پیش‌فرض پیامک: %3$s\nاجازهٔ خواندن پیامک: %4$s\nاجازهٔ دریافت پیامک: %5$s\nاجازهٔ ارسال پیامک: %6$s\nاجازهٔ اعلان‌های برنامه: %7$s\nتعداد سیم‌کارت‌های فعال: %8$s</string>
+</resources>

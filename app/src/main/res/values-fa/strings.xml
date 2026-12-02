@@ -1,0 +1,36 @@
+<resources>
+    <string name="app_name">پیامک خیر</string>
+    <string name="default_sms_explanation">برای خواندن، دریافت و ارسال پیامک، خیر را به‌عنوان برنامهٔ پیش‌فرض پیامک انتخاب کنید.</string>
+    <string name="notification_action_reply">پاسخ</string>
+    <string name="notification_action_mark_read">علامت‌گذاری به‌عنوان خوانده‌شده</string>
+    <string name="notification_action_copy_code">کپی کد</string>
+    <string name="notification_reply_hint">پاسختان را بنویسید</string>
+    <string name="notification_code_copied">کد کپی شد</string>
+    <string name="notification_code_clip_label">کد تأیید</string>
+    <string name="thread_deleted">گفت‌وگو حذف شد</string>
+    <string name="undo">برگرداندن</string>
+    <string name="share_message">اشتراک‌گذاری پیام</string>
+    <string name="copy_value">کپی</string>
+    <string name="message_amount">مبلغ</string>
+    <string name="copy_message_amount">کپی مبلغ</string>
+    <string name="hide_sms_lock_screen">پنهان کردن اعلان پیامک در صفحهٔ قفل</string>
+    <string name="hide_sms_lock_screen_summary">اعلان پیامک پس از باز کردن قفل دیده می‌شود. در حالت خاموش، تنظیمات صفحهٔ قفل اندروید اعمال می‌شود.</string>
+    <string name="hidden_sms_title">پیام جدید</string>
+    <string name="hidden_sms_body">برای خواندن پیام، خیر را باز کنید</string>
+    <string name="select_message_texts">انتخاب پیام‌ها</string>
+    <string name="clear_selected_messages">لغو انتخاب</string>
+    <string name="selected_message_clip">پیام‌های انتخاب‌شده</string>
+    <plurals name="selected_message_count">
+        <item quantity="one">%d پیام انتخاب شد</item>
+        <item quantity="other">%d پیام انتخاب شد</item>
+    </plurals>
+    <string name="compose_email">نوشتن ایمیل</string>
+    <string name="email_address">نشانی ایمیل</string>
+    <string name="no_email_app">برنامه‌ای برای نوشتن ایمیل پیدا نشد</string>
+    <string name="add_message_to_calendar">افزودن به تقویم</string>
+    <string name="message_event_title">پیگیری پیام %1$s</string>
+    <string name="no_calendar_app">برنامهٔ تقویم پیدا نشد</string>
+    <string name="add_sender_to_contacts">افزودن به مخاطبان</string>
+    <string name="contact_editor_unavailable">ویرایشگر مخاطبان پیدا نشد</string>
+    <string name="recent_recipients">گیرنده‌های اخیر</string>
+</resources>

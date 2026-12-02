@@ -19,6 +19,20 @@ class ThreadListOptimisticUpdateTest {
     )
 
     @Test
+    fun selectAllRespectsTheFolderAndUnreadFilterForBulkActions() {
+        val first = thread(1).copy(unreadCount = 1)
+        val read = thread(2)
+        val spam = thread(3, isSpam = true).copy(unreadCount = 1)
+        val second = thread(4).copy(unreadCount = 2)
+        val threads = listOf(first, read, spam, second)
+        val visibleIds = ThreadListOptimisticUpdate.filterForFolder(threads, ThreadFolder.Inbox)
+            .filter { ThreadListFilter.Unread.matches(it) }.mapTo(mutableSetOf()) { it.id }
+        val selected = ThreadSelectionState().selectAll(visibleIds).selectedThreadIds
+        val updated = ThreadListOptimisticUpdate.applyAction(threads, selected, ThreadBulkAction.Archive, true)
+        assertEquals(listOf(1L, 4L), updated.filter { it.isArchived }.map { it.id })
+    }
+
+    @Test
     fun applyActionWithoutTargetTogglesFromThreadState() {
         val muted = thread(id = 1, isMuted = true)
         val result = ThreadListOptimisticUpdate.applyAction(listOf(muted), muted, ThreadBulkAction.Mute)

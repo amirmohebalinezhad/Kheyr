@@ -1,0 +1,4 @@
+<resources>
+    <string name="inbox_privacy_title">Hide message previews</string>
+    <string name="inbox_privacy_description">Show names and times in folders and search results. Open a conversation to read the message.</string>
+</resources>

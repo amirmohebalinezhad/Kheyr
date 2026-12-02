@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_language_title">زبان برنامه</string>
+    <string name="app_language_system">دنبال کردن زبان دستگاه</string>
+    <string name="app_language_coverage">زبان نوشته‌های ترجمه‌شده و قالب محلی تاریخ و اعداد را تغییر می‌دهد. بعضی صفحه‌ها به انگلیسی نمایش داده می‌شوند.</string>
+    <string name="app_language_personalization">شخصی‌سازی</string>
+    <string name="app_language_appearance">ظاهر برنامه</string>
+    <string name="app_language_appearance_detail">پوسته، اندازهٔ نوشته و زبان</string>
+    <string name="app_nav_chats">گفتگوها</string>
+    <string name="app_nav_contacts">مخاطبان</string>
+    <string name="app_nav_settings">تنظیمات</string>
+    <string name="app_nav_profile">نمایه</string>
+</resources>

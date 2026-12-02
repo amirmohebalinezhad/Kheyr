@@ -1,0 +1,9 @@
+<resources>
+    <string name="save_cloud_export">ذخیرهٔ اطلاعات حساب در فایل JSON</string>
+    <string name="sign_in_for_export">برای دریافت اطلاعات حساب وارد شوید</string>
+    <string name="cloud_export_saved">اطلاعات حساب ذخیره شد</string>
+    <string name="cloud_export_fetch_failed">دریافت اطلاعات حساب انجام نشد. اتصال و وضعیت ورود را بررسی کنید.</string>
+    <string name="cloud_export_write_failed">ذخیرهٔ کامل اطلاعات در فایل انتخابی امکان‌پذیر نشد.</string>
+    <string name="cloud_export_in_progress">ذخیرهٔ اطلاعات حساب در حال انجام است.</string>
+    <string name="cloud_export_unavailable">سرویس دریافت اطلاعات حساب در دسترس نیست.</string>
+</resources>

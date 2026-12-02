@@ -1,0 +1,15 @@
+<resources>
+    <string name="reminder_channel">یادآوری پیام‌ها</string>
+    <string name="reminder_open">برای دیدن پیام انتخاب‌شده لمس کنید.</string>
+    <string name="reminder_action">برای این پیام یادآوری بگذار</string>
+    <string name="reminder_timing">اگر گوشی در حالت خواب باشد، ممکن است اندروید یادآوری را کمی دیرتر نمایش دهد.</string>
+    <string name="reminder_current">زمان یادآوری: %1$s</string>
+    <string name="reminder_disabled">برای ثبت یادآوری، اعلان‌های یادآوری را فعال کنید.</string>
+    <string name="reminder_hour">یک ساعت دیگر</string>
+    <string name="reminder_tomorrow">فردا ساعت ۸ صبح</string>
+    <string name="reminder_cancel">حذف یادآوری</string>
+    <string name="reminder_saved">یادآوری ثبت شد</string>
+    <string name="reminder_removed">یادآوری حذف شد</string>
+    <string name="reminder_missing">پیام اصلی دیگر در دسترس نیست.</string>
+    <string name="reminder_error">یادآوری در دسترس نیست. تنظیمات اعلان را بررسی و زمانی در آینده انتخاب کنید.</string>
+</resources>

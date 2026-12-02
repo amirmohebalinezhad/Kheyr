@@ -1,0 +1,7 @@
+<resources>
+    <string name="last_sim_filter">سیم‌کارت آخرین پیام · %1$s</string>
+    <string name="last_sim_all">همهٔ سیم‌کارت‌ها</string>
+    <string name="last_sim_line">سیم‌کارت %1$d · %2$s</string>
+    <string name="last_sim_empty">گفتگویی برای این سیم‌کارت نیست</string>
+    <string name="last_sim_empty_detail">گفتگوهایی که آخرین پیامشان از این سیم‌کارت بوده، اینجا نمایش داده می‌شوند.</string>
+</resources>

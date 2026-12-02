@@ -1,0 +1,8 @@
+<resources>
+    <string name="compact_inbox_list">Conversation list</string>
+    <string name="compact_inbox_title">Compact rows</string>
+    <string name="compact_inbox_explanation">Use smaller avatars and less space between conversations.</string>
+    <string name="compact_inbox_sample_name">Sample conversation</string>
+    <string name="compact_inbox_sample_message">See you this afternoon</string>
+    <string name="compact_inbox_sample_time">10:24</string>
+</resources>

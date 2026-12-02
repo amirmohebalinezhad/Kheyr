@@ -1,0 +1,6 @@
+<resources>
+    <string name="message_select_part">Select part of the text</string>
+    <string name="message_select_part_hint">Touch and hold a word, then drag the handles to select text.</string>
+    <string name="message_text_selection_label">Selected text</string>
+    <string name="select_all_conversations">Select all conversations</string>
+</resources>

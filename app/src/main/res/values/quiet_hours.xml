@@ -1,0 +1,8 @@
+<resources>
+    <string name="quiet_hours_title">Quiet hours</string>
+    <string name="quiet_hours_enable">Silence alerts on a schedule</string>
+    <string name="quiet_hours_explanation">Allowed SMS notifications still appear, without sound or vibration.</string>
+    <string name="quiet_hours_all_day">Matching start and end times silence alerts all day.</string>
+    <string name="quiet_hours_start">Start time</string>
+    <string name="quiet_hours_end">End time</string>
+</resources>

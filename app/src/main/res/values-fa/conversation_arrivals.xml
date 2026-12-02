@@ -1,0 +1,7 @@
+<resources>
+    <string name="conversation_to_latest">رفتن به آخرین پیام</string>
+    <plurals name="conversation_new_arrivals">
+        <item quantity="one">%d پیام تازه، رفتن به آخرین پیام</item>
+        <item quantity="other">%d پیام تازه، رفتن به آخرین پیام</item>
+    </plurals>
+</resources>

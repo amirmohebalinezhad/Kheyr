@@ -1,0 +1,7 @@
+<resources>
+    <string name="sms_part_counter">%1$d SMS</string>
+    <plurals name="sms_part_counter_remaining">
+        <item quantity="one">%1$d SMS · %2$d unit left</item>
+        <item quantity="other">%1$d SMS · %2$d units left</item>
+    </plurals>
+</resources>

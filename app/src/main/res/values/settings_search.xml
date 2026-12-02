@@ -1,0 +1,25 @@
+<resources>
+    <string name="settings_search">Search settings</string>
+    <string name="settings_search_clear">Clear</string>
+    <string name="settings_search_empty">No matching settings. Try a different word.</string>
+    <string name="settings_section_safety">Privacy &amp; safety</string>
+    <string name="settings_section_messaging">Messaging</string>
+    <string name="settings_section_cloud">Cloud &amp; sync</string>
+    <string name="settings_section_about">About</string>
+    <string name="settings_title_alerts">Notifications</string>
+    <string name="settings_detail_alerts">Previews, vibration and alert style</string>
+    <string name="settings_title_unknown">Unknown senders</string>
+    <string name="settings_detail_unknown">Alerts from numbers not in contacts</string>
+    <string name="settings_title_spam">Spam protection</string>
+    <string name="settings_detail_spam">Filtering rules and automatic cleanup</string>
+    <string name="settings_title_sim">Dual SIM</string>
+    <string name="settings_detail_sim">Choose the SIM that sends messages</string>
+    <string name="settings_title_sync">Encrypted sync</string>
+    <string name="settings_detail_sync">Encrypted backup of your conversations</string>
+    <string name="settings_title_desktop">Desktop devices</string>
+    <string name="settings_detail_desktop">Send and read SMS from your computer</string>
+    <string name="settings_title_privacy">Privacy &amp; security</string>
+    <string name="settings_detail_privacy">Cloud data and direct messages</string>
+    <string name="settings_title_about">About Kheyr</string>
+    <string name="settings_detail_about">Version and privacy information</string>
+</resources>

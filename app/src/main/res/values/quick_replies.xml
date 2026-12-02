@@ -1,0 +1,11 @@
+<resources>
+    <string name="composer_tools">Message tools</string>
+    <string name="insert_contact_number">Insert a contact’s phone number</string>
+    <string name="contact_picker_unavailable">No contact picker is available</string>
+    <string name="contact_phone_unavailable">Could not read the selected number</string>
+    <string name="quick_replies">Quick replies</string>
+    <string name="delete_quick_reply">Delete reply %1$s</string>
+    <string name="new_quick_reply">New reply</string>
+    <string name="save_quick_reply">Save reply</string>
+    <string name="quick_replies_unavailable">Saved replies are unavailable</string>
+</resources>

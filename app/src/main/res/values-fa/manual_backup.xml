@@ -1,0 +1,11 @@
+<resources>
+    <string name="backup_now">پشتیبان‌گیری اکنون</string>
+    <string name="backup_now_pair">برای پشتیبان‌گیری، این گوشی را به حساب خود متصل کنید.</string>
+    <string name="backup_now_wait">پشتیبان‌گیری در صف است و با دسترسی به شبکه اجرا می‌شود.</string>
+    <string name="backup_now_wait_unmetered">پشتیبان‌گیری در انتظار شبکهٔ بدون محدودیت مصرف است.</string>
+    <string name="backup_now_running">پشتیبان‌گیری رمزگذاری‌شده در حال اجراست…</string>
+    <string name="backup_now_retry">تلاش قبلی ناموفق بود. تلاش بعدی زمان‌بندی شده است.</string>
+    <string name="backup_now_complete">پشتیبان‌گیری پایان یافت. تغییرات صف این نوبت پردازش شدند.</string>
+    <string name="backup_now_failed">پشتیبان‌گیری کامل نشد. تغییرات باقی‌مانده برای تلاش بعدی در صف می‌مانند.</string>
+    <string name="backup_now_cancelled">پشتیبان‌گیری لغو شد.</string>
+</resources>

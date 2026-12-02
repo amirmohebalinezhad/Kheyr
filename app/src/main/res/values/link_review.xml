@@ -1,0 +1,7 @@
+<resources>
+    <string name="review_links">Review links before opening</string>
+    <string name="review_links_explanation">Show the destination address when you tap a link in a message</string>
+    <string name="review_link_destination">Link destination</string>
+    <string name="open_link">Open link</string>
+    <string name="link_unavailable">This link could not be opened</string>
+</resources>

@@ -1,0 +1,10 @@
+<resources>
+    <string name="history_no_matches">No results</string>
+    <string name="history_no_results_for">No conversations or messages match “%1$s”.</string>
+    <string name="history_clear">Clear search</string>
+    <string name="history_conversations">Conversations</string>
+    <string name="history_messages">Messages</string>
+    <string name="history_more">More messages</string>
+    <string name="history_error">Couldn’t load message history.</string>
+    <string name="history_retry">Try again</string>
+</resources>

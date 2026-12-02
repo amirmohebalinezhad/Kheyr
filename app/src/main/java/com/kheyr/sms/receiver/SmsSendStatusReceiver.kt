@@ -8,12 +8,16 @@ import android.telephony.SmsMessage
 import android.util.Log
 import com.kheyr.sms.data.SmsRepository
 import com.kheyr.sms.telephony.SmsSender
+import com.kheyr.sms.telephony.SmsPartProgress
+import com.kheyr.sms.telephony.PartReport
+import com.kheyr.sms.data.MessageStatus
 
 class SmsSendStatusReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val messageId = intent.getLongExtra(SmsSender.EXTRA_MESSAGE_ID, -1L).takeIf { it > 0L } ?: return
         val partIndex = intent.getIntExtra(SmsSender.EXTRA_PART_INDEX, 0)
-        val partCount = intent.getIntExtra(SmsSender.EXTRA_PART_COUNT, 1).coerceAtLeast(1)
+        val partCount = intent.getIntExtra(SmsSender.EXTRA_PART_COUNT, 1)
+        if (partIndex !in 0 until partCount) return
         val callbackResult = resultCode
         val reportStatus = deliveryReportStatus(intent)
         val appContext = context.applicationContext
@@ -21,14 +25,34 @@ class SmsSendStatusReceiver : BroadcastReceiver() {
         Thread {
             try {
                 val repository = SmsRepository(appContext)
-                when (intent.action) {
+                val token = intent.getStringExtra(SmsSender.EXTRA_ATTEMPT)
+                if (token != null) {
+                    val report = SmsSendStatusDecider.partReport(intent.action, callbackResult, reportStatus,
+                        intent.hasExtra("pdu")) ?: return@Thread
+                    SmsPartProgress.report(appContext, messageId, token, partIndex, partCount, report) { result, status ->
+                        if (result.sendFailures > 0) finishSchedule(appContext, intent, com.kheyr.sms.scheduled.SendPhase.FailedInHistory)
+                        else if (result.accepted == result.total || result.delivered == result.total) finishSchedule(appContext, intent, null)
+                        when (status) {
+                            MessageStatus.Failed -> repository.markFailed(messageId)
+                            MessageStatus.Delivered -> repository.markDelivered(messageId)
+                            MessageStatus.Sent -> repository.markSent(messageId)
+                            else -> return@report
+                        }
+                        repository.notifyRefreshForTelephonyId(messageId)
+                    }
+                    return@Thread
+                }
+                // Pre-upgrade pending intents can still finish, unless this provider row now has a newer attempt.
+                SmsPartProgress.legacy(appContext, messageId) { when (intent.action) {
                     SmsSender.ACTION_SMS_SENT -> {
                         if (SmsSendStatusDecider.sentSucceeded(callbackResult)) {
                             if (recordSuccessfulPart(appContext, "sent", messageId, partIndex, partCount)) {
+                                finishSchedule(appContext, intent, null)
                                 repository.markSent(messageId)
                                 repository.notifyRefreshForTelephonyId(messageId)
                             }
                         } else {
+                            finishSchedule(appContext, intent, com.kheyr.sms.scheduled.SendPhase.FailedInHistory)
                             clearPartProgress(appContext, "sent", messageId)
                             clearPartProgress(appContext, "delivered", messageId)
                             repository.markFailed(messageId)
@@ -49,7 +73,7 @@ class SmsSendStatusReceiver : BroadcastReceiver() {
                             repository.notifyRefreshForTelephonyId(messageId)
                         }
                     }
-                }
+                } }
             } catch (t: Throwable) {
                 // Opening the database or writing to the provider (after the default-SMS role was
                 // lost) can throw; an uncaught exception on this bare thread would kill the process.
@@ -58,6 +82,15 @@ class SmsSendStatusReceiver : BroadcastReceiver() {
                 pendingResult.finish()
             }
         }.start()
+    }
+
+    private fun finishSchedule(context: Context, intent: Intent, phase: com.kheyr.sms.scheduled.SendPhase?) {
+        val id = intent.getStringExtra(SmsSender.EXTRA_SCHEDULE_ID) ?: return
+        val revision = intent.getIntExtra(SmsSender.EXTRA_SCHEDULE_REVISION, -1)
+        runCatching {
+            com.kheyr.sms.scheduled.ScheduledSmsAlarms.store(context).radioResult(id, revision, phase)
+            com.kheyr.sms.scheduled.ScheduledSmsAlarms.cancelReview(context, id, revision)
+        }.onFailure { Log.w("SmsSendStatus", "Unable to update scheduled send status") }
     }
 
     /**
@@ -113,6 +146,16 @@ internal enum class DeliveryOutcome { Delivered, Pending, Failed }
 
 internal object SmsSendStatusDecider {
     fun sentSucceeded(resultCode: Int): Boolean = resultCode == Activity.RESULT_OK
+
+    fun partReport(action: String?, resultCode: Int, status: Int?, hasPdu: Boolean): PartReport? = when (action) {
+        SmsSender.ACTION_SMS_SENT -> if (sentSucceeded(resultCode)) PartReport.Accepted else PartReport.SendFailed
+        SmsSender.ACTION_SMS_DELIVERED -> if (hasPdu && status == null) null else when (deliveryOutcome(status)) {
+            DeliveryOutcome.Pending -> null
+            DeliveryOutcome.Delivered -> if (sentSucceeded(resultCode)) PartReport.Delivered else null
+            DeliveryOutcome.Failed -> PartReport.DeliveryFailed
+        }
+        else -> null
+    }
 
     /**
      * Classifies the TP-Status byte of a delivery report (3GPP TS 23.040 section 9.2.3.15): 0x00-0x1F

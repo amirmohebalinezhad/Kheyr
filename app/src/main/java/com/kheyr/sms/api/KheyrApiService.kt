@@ -40,10 +40,13 @@ class KheyrApiService(
 
     fun submitSpamFeedback(payload: JSONObject): Boolean = postJson("/api/v1/spam-feedback", payload) != null
 
-    fun requestOtp(phoneE164: String): Boolean = postJson("/api/v1/auth/otp/request", JSONObject().put("phone", phoneE164)) != null
+    fun requestOtp(phoneE164: String): Boolean =
+        postJson("/api/v1/auth/otp/request", JSONObject().put("phone", phoneE164), allowRefresh = false)?.optBoolean("sent") == true
 
     fun verifyOtp(phoneE164: String, code: String): AuthTokenResponse? =
-        postJson("/api/v1/auth/otp/verify", JSONObject().put("phone", phoneE164).put("code", code))?.let(::parseAuthTokens)
+        postJson("/api/v1/auth/otp/verify", JSONObject().put("phone", phoneE164).put("code", code), allowRefresh = false)
+            ?.let { response -> runCatching { parseAuthTokens(response) }.getOrNull() }
+            ?.takeIf { it.accessToken.isNotBlank() && it.refreshToken.isNotBlank() }
 
     /** A 401 from the refresh endpoint itself means the refresh token is dead, so never retry it (allowRefresh = false). */
     fun refreshToken(refreshToken: String): AuthTokenResponse? =
@@ -96,24 +99,8 @@ class KheyrApiService(
 
     fun revokeDevice(deviceId: String): Boolean = postJson("/api/v1/pairing/revoke", JSONObject().put("device_id", deviceId)) != null
 
-    /** Active (non-revoked) devices for the signed-in account. Empty when unauthenticated/unconfigured. */
-    fun listDevices(): List<RemoteDevice> {
-        val devices = getJson("/api/v1/devices")?.optJSONArray("devices") ?: return emptyList()
-        return buildList {
-            for (index in 0 until devices.length()) {
-                val obj = devices.getJSONObject(index)
-                add(
-                    RemoteDevice(
-                        id = obj.optString("device_id"),
-                        name = obj.optString("device_name"),
-                        type = obj.optString("device_type"),
-                        platform = obj.optString("platform"),
-                        lastActiveAtEpochSeconds = obj.optLong("last_active_at").takeIf { it > 0L },
-                    ),
-                )
-            }
-        }
-    }
+    /** Null when the signed-in account's list could not be verified. */
+    fun listDevices(): List<RemoteDevice>? = parseDeviceList(getJson("/api/v1/devices"))
 
     /** Revokes the current device's refresh tokens server-side. */
     fun logout(): Boolean = postJson("/api/v1/auth/logout", JSONObject()) != null
@@ -268,7 +255,7 @@ class KheyrApiService(
         accessToken = json.getString("access_token"),
         refreshToken = json.getString("refresh_token"),
         expiresInSeconds = json.optLong("expires_in", 3600),
-        deviceId = json.optString("device_id").takeIf { it.isNotBlank() },
+        deviceId = if (json.isNull("device_id")) null else json.optString("device_id").takeIf { it.isNotBlank() },
     )
 
     /**

@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,9 +26,11 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kheyr.sms.R
 import com.kheyr.sms.util.CopyableSegment
 import com.kheyr.sms.util.CopyableSegmentKind
 
@@ -42,8 +45,16 @@ fun MessageCopyMenuDialog(
     segments: List<CopyableSegment>,
     onDismiss: () -> Unit,
     onCopy: (String) -> Unit,
+    onCopyAmount: (String) -> Unit,
+    onSelect: () -> Unit,
+    onSelectText: () -> Unit,
+    onShare: () -> Unit,
+    onDetails: () -> Unit,
+    onAddToCalendar: () -> Unit,
+    onEmail: (String) -> Unit,
     onCall: (String) -> Unit = {},
     onSms: (String) -> Unit = {},
+    messageId: Long? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -80,7 +91,27 @@ fun MessageCopyMenuDialog(
                     onClick = { onCopy(body) },
                 )
             }
+            TextButton(onClick = onSelect, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.select_message_texts))
+            }
+            TextButton(onClick = onSelectText, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.message_select_part))
+            }
+            TextButton(onClick = onShare, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.share_message))
+            }
+            TextButton(onClick = onDetails, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.message_details))
+            }
+            if (messageId != null) MessageBookmarkButton(messageId, onDismiss)
+            if (messageId != null) MessageReminderButton(messageId, onDismiss)
+            TextButton(onClick = onAddToCalendar, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.add_message_to_calendar))
+            }
             segments.forEach { segment ->
+                val isIranianIban = segment.kind == CopyableSegmentKind.Iban && segment.normalized.startsWith("IR")
                 KheyrCard(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Text(
@@ -98,10 +129,28 @@ fun MessageCopyMenuDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             SegmentAction(
-                                label = "Copy",
+                                label = when {
+                                    isIranianIban -> "Copy IBAN"
+                                    segment.kind == CopyableSegmentKind.Amount -> stringResource(R.string.copy_message_amount)
+                                    else -> stringResource(R.string.copy_value)
+                                },
                                 icon = null,
-                                onClick = { onCopy(segment.normalized) },
+                                onClick = { if (segment.kind == CopyableSegmentKind.Amount) onCopyAmount(segment.raw) else onCopy(segment.normalized) },
                             )
+                            if (segment.kind == CopyableSegmentKind.Email) {
+                                SegmentAction(
+                                    label = stringResource(R.string.compose_email),
+                                    icon = null,
+                                    onClick = { onEmail(segment.normalized) },
+                                )
+                            }
+                            if (isIranianIban) {
+                                SegmentAction(
+                                    label = "Copy digits",
+                                    icon = null,
+                                    onClick = { onCopy(segment.normalized.drop(2)) },
+                                )
+                            }
                             if (segment.kind == CopyableSegmentKind.Phone) {
                                 SegmentAction(
                                     label = "Call",
@@ -180,7 +229,10 @@ private fun SegmentAction(
     }
 }
 
+@Composable
 private fun segmentLabel(segment: CopyableSegment): String = when (segment.kind) {
+    CopyableSegmentKind.Amount -> stringResource(R.string.message_amount)
+    CopyableSegmentKind.Email -> stringResource(R.string.email_address)
     CopyableSegmentKind.Phone -> "Phone number"
     CopyableSegmentKind.Iban -> "IBAN"
     CopyableSegmentKind.CardNumber -> "Card number"

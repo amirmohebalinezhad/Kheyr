@@ -1,0 +1,8 @@
+<resources>
+    <string name="conversation_drafts">Drafts</string>
+    <string name="drafts_empty">No saved drafts.</string>
+    <string name="draft_discard">Discard draft</string>
+    <string name="draft_discard_confirm">Discard this draft?</string>
+    <string name="draft_choose_recipient">Choose a recipient for this draft</string>
+    <string name="drafts_retry">Try again</string>
+</resources>

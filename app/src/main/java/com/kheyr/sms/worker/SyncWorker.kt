@@ -8,61 +8,87 @@ import com.kheyr.sms.api.KheyrApiService
 import com.kheyr.sms.data.AppDatabase
 import com.kheyr.sms.data.SmsRepository
 import com.kheyr.sms.preferences.AppPreferences
-import com.kheyr.sms.reliability.BackgroundSyncScheduler
-import com.kheyr.sms.spam.BundledSpamRuleSet
-import com.kheyr.sms.spam.SpamRuleDownloader
+import com.kheyr.sms.spam.CheckSpamRules
 import com.kheyr.sms.sync.RoomSyncQueueStore
 import com.kheyr.sms.sync.SyncDownloader
 import com.kheyr.sms.sync.SyncEncryptionKeyStore
 import com.kheyr.sms.sync.SyncUploader
+import com.kheyr.sms.sync.SyncApiClient
+import com.kheyr.sms.sync.SyncUploadDto
 import com.kheyr.sms.sync.crypto.SmsBodyEncryptor
 import java.time.Instant
-import javax.crypto.SecretKey
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
-    override suspend fun doWork(): Result {
-        val preferences = AppPreferences(applicationContext)
-        val syncSettings = preferences.syncSettings()
-        if (!BackgroundSyncScheduler.shouldSchedule(syncSettings.enabled)) return Result.success()
-
-        val api = KheyrApiService.create(preferences)
-        // Queue the existing history once, before draining, so the first upload-capable run carries it
-        // (B-03). The flag is only set after the backfill actually completed, so a failure retries.
-        if (syncSettings.canUpload && !preferences.initialBackfillDone) {
-            val queued = runCatching { SmsRepository(applicationContext).enqueueInitialBackfill() }
-                .getOrElse { return Result.retry() }
-            preferences.initialBackfillDone = true
-            if (queued > 0) Log.i(TAG, "Queued $queued message(s) for the initial sync backfill")
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        BackupRuns.exclusive {
+            try { runSync() }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { retryOrFail() }
         }
-        val queueStore = RoomSyncQueueStore(AppDatabase.getInstance(applicationContext).syncQueueDao())
-        val encryptionKey: SecretKey = runCatching { SyncEncryptionKeyStore(applicationContext).getOrCreateKey() }
-            .getOrElse { return Result.retry() }
-        val encryptor = SmsBodyEncryptor(encryptionKey)
-        val uploader = SyncUploader({ syncSettings }, queueStore, api, encryptor)
-        val outcome = uploader.uploadPending()
-        // Only stamp on a CONFIRMED upload. An upload count of 0 means either the upload failed or
-        // there was nothing queued; in neither case has anything newly succeeded, and stamping on a
-        // failed run would show the user a fresh "last synced" time while their queue backs up.
-        if (syncSettings.canUpload && outcome.uploaded > 0) {
-            preferences.saveSyncSettings(syncSettings.copy(lastSuccessfulUploadAt = Instant.now()))
-        }
-
-        val cursor = preferences.syncCursor()
-        api.downloadSyncUpdates(cursor)?.let { response ->
-            val result = SyncDownloader().parse(cursor, response.changes.length(), response.nextCursor, response.hasMore)
-            preferences.saveSyncCursor(result.nextCursor)
-        }
-        // A rejected upload has to be reported as a failure, otherwise WorkManager records the run as
-        // done, applies no backoff, and the queued events wait for the next periodic tick - up to a
-        // whole interval - even though the backend may be reachable again seconds later. Only a
-        // refused upload retries: "nothing queued" is a success, and a null download is how an
-        // unconfigured backend reads, which must not put the worker into a permanent retry loop.
-        return if (outcome.rejected) Result.retry() else Result.success()
     }
 
-    private companion object {
-        const val TAG = "SyncWorker"
+    private suspend fun runSync(): Result {
+        val prefs = AppPreferences(applicationContext)
+        val requestedDevice = inputData.getString("manualDevice")
+        val manual = requestedDevice != null
+        val initial = prefs.syncSettings()
+        val device = initial.deviceId
+        fun authorized(): Boolean {
+            val current = prefs.syncSettings()
+            return !isStopped && current.enabled && current.deviceId == device && !prefs.authTokens().first.isNullOrBlank()
+        }
+        fun networkAllowed(): Boolean = !prefs.backupUnmeteredOnly ||
+            applicationContext.getSystemService(android.net.ConnectivityManager::class.java)?.isActiveNetworkMetered == false
+        fun stopped() = if (manual) Result.failure() else Result.success()
+
+        if (!authorized() || (manual && requestedDevice != device)) return stopped()
+        if (!networkAllowed()) return Result.retry()
+        val api = KheyrApiService.create(prefs)
+        if (initial.canUpload && device != null) {
+            if (!prefs.initialBackfillDone) {
+                SmsRepository(applicationContext).enqueueInitialBackfill()
+                if (!authorized()) return stopped()
+                prefs.initialBackfillDone = true
+            }
+            val dao = AppDatabase.getInstance(applicationContext).syncQueueDao()
+            val boundary = dao.lastPendingId()
+            if (boundary != null) {
+                val store = RoomSyncQueueStore(dao, boundary)
+                val guardedApi = object : SyncApiClient {
+                    override fun upload(payloads: List<SyncUploadDto>): Boolean =
+                        authorized() && networkAllowed() && api.upload(payloads)
+                }
+                val encryptor = SmsBodyEncryptor(SyncEncryptionKeyStore(applicationContext).getOrCreateKey())
+                val uploader = SyncUploader(prefs::syncSettings, store, guardedApi, encryptor)
+                val result = BackupRuns.drain(manual, ::authorized, { dao.firstPendingId(boundary) }) {
+                    uploader.uploadPending().also { outcome ->
+                        if (outcome.uploaded > 0) prefs.recordUpload(device, Instant.now())
+                    }
+                }
+                when (result) {
+                    BackupResult.Stopped -> return stopped()
+                    BackupResult.Retry -> return if (networkAllowed()) retryOrFail() else Result.retry()
+                    BackupResult.Unreadable -> return if (manual) Result.failure() else Result.retry()
+                    BackupResult.Complete -> Unit
+                }
+            }
+        }
+        if (!manual && authorized() && networkAllowed()) {
+            val cursor = prefs.syncCursor()
+            api.downloadSyncUpdates(cursor)?.let { response ->
+                val result = SyncDownloader().parse(cursor, response.changes.length(), response.nextCursor, response.hasMore)
+                if (authorized()) prefs.saveSyncCursor(result.nextCursor)
+            }
+        }
+        return if (authorized()) Result.success() else stopped()
     }
+
+    private fun retryOrFail(): Result = if (inputData.getString("manualDevice") != null && runAttemptCount >= 2) {
+        Result.failure()
+    } else Result.retry()
 }
 
 /**
@@ -71,10 +97,16 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
  */
 class SpamCleanupWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
-        val retentionDays = AppPreferences(applicationContext).spamAutoDeleteDays
+        val preferences = AppPreferences(applicationContext)
+        val retentionDays = preferences.spamAutoDeleteDays
         if (retentionDays <= 0) return Result.success()
-        val deleted = runCatching { SmsRepository(applicationContext).deleteSpamOlderThan(retentionDays) }
-            .getOrElse { return Result.retry() }
+        val deleted = try {
+            SmsRepository(applicationContext).deleteSpamOlderThan(retentionDays) { preferences.spamAutoDeleteDays == retentionDays }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return Result.retry()
+        }
         Log.i(TAG, "Auto-deleted $deleted spam message(s) older than $retentionDays day(s)")
         return Result.success()
     }
@@ -87,11 +119,11 @@ class SpamCleanupWorker(appContext: Context, params: WorkerParameters) : Corouti
 class SpamRulesWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val preferences = AppPreferences(applicationContext)
-        val api = KheyrApiService.create(preferences)
-        val downloaded = api.fetchSpamRules() ?: return Result.success()
-        val current = preferences.loadSpamRuleSet(BundledSpamRuleSet.load(applicationContext))
-        val result = SpamRuleDownloader().validate(current, downloaded)
-        if (result.accepted && result.ruleSet != null) preferences.saveSpamRuleSet(result.ruleSet)
+        val connectivity = applicationContext.getSystemService(android.net.ConnectivityManager::class.java)
+        fun allowed() = !isStopped && preferences.spamDownloadPolicy.allowsBackground(connectivity?.isActiveNetworkMetered)
+        CheckSpamRules(applicationContext).check {
+            if (allowed()) KheyrApiService.create(preferences).fetchSpamRules()?.takeIf { allowed() } else null
+        }
         return Result.success()
     }
 }

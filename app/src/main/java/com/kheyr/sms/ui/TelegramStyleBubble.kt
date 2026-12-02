@@ -9,15 +9,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Checkbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -69,25 +72,41 @@ fun TelegramStyleBubble(
 @Composable
 fun ConversationBubbleRow(
     row: ConversationMessageRow,
+    concealVerificationBubbles: Boolean,
     darkTheme: Boolean,
     highlight: String?,
     onRetry: () -> Unit,
+    selected: Boolean?,
+    onToggle: () -> Unit,
 ) {
     val isOutgoing = row.layout.alignment == BubbleAlignment.End
+    val isConcealed = androidx.compose.runtime.remember(row.body, row.category, row.direction, concealVerificationBubbles) {
+        concealVerificationBubbles && shouldConcealVerification(row.direction, row.category, row.body)
+    }
     val alignment = if (isOutgoing) Arrangement.End else Arrangement.Start
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = alignment) {
-        if (row.layout.showBubble) {
-            TelegramStyleBubble(isOutgoing = isOutgoing, darkTheme = darkTheme) {
-                MessageBubbleContent(row, highlight, onRetry, emojiStyle = false)
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = 300.dp)
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                horizontalAlignment = if (isOutgoing) Alignment.End else Alignment.Start,
-            ) {
-                MessageBubbleContent(row, highlight, onRetry, emojiStyle = true)
+    val selection = if (selected == null) Modifier else Modifier
+        .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, RoundedCornerShape(12.dp))
+        .toggleable(value = selected, role = Role.Checkbox, onValueChange = { onToggle() })
+    Row(Modifier.fillMaxWidth().then(selection), verticalAlignment = Alignment.CenterVertically) {
+        if (selected != null) Checkbox(checked = selected, onCheckedChange = null, modifier = Modifier.padding(horizontal = 8.dp))
+        Row(Modifier.weight(1f), horizontalArrangement = alignment) {
+            if (row.layout.showBubble) {
+                TelegramStyleBubble(isOutgoing = isOutgoing, darkTheme = darkTheme) {
+                    VerificationReveal(row.id, isConcealed, selected != null) {
+                        MessageBubbleContent(row, highlight, onRetry, emojiStyle = false, selecting = selected != null, onSelect = onToggle)
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 300.dp)
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    horizontalAlignment = if (isOutgoing) Alignment.End else Alignment.Start,
+                ) {
+                    VerificationReveal(row.id, isConcealed, selected != null) {
+                        MessageBubbleContent(row, highlight, onRetry, emojiStyle = true, selecting = selected != null, onSelect = onToggle)
+                    }
+                }
             }
         }
     }

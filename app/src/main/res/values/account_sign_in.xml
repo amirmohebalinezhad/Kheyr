@@ -1,0 +1,19 @@
+<resources>
+    <string name="account_connected_caption">Manage your devices and encrypted backup</string>
+    <string name="account_local_caption">You can use SMS without signing in</string>
+    <string name="conversation_empty_caption">Messages with %1$s will appear here.</string>
+    <string name="account_sign_in">Sign in to Kheyr</string>
+    <string name="account_sign_in_verified">Phone number verified</string>
+    <string name="account_sign_in_optional">An account is optional. Sign in to use encrypted sync.</string>
+    <string name="account_sign_in_phone">Mobile number</string>
+    <string name="account_sign_in_phone_format">Enter an Iranian mobile number starting with 09, or an international number with its country code and +.</string>
+    <string name="account_sign_in_code">Verification code</string>
+    <string name="account_sign_in_resend">Request a new code</string>
+    <string name="account_sign_in_send">Request code</string>
+    <string name="account_sign_in_verify">Verify code</string>
+    <string name="account_sign_in_wait">Contacting Kheyr…</string>
+    <string name="account_sign_in_code_sent">Code requested. Enter the code sent to your phone.</string>
+    <string name="account_sign_in_request_failed">Could not request a code. Check your connection and phone number, then try again.</string>
+    <string name="account_sign_in_verify_failed">Verification failed. Check your connection and code, or request a new code.</string>
+    <string name="account_sign_in_unavailable">Account sign-in is unavailable in this build. You can continue using SMS on this phone.</string>
+</resources>

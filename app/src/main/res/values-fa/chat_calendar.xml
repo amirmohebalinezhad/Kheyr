@@ -1,0 +1,5 @@
+<resources>
+    <string name="chat_calendar_title">تقویم تاریخ‌های گفت‌وگو</string>
+    <string name="chat_calendar_persian">هجری شمسی</string>
+    <string name="chat_calendar_gregorian">میلادی</string>
+</resources>

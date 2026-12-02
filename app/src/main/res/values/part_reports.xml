@@ -1,0 +1,10 @@
+<resources>
+    <string name="part_report_title">Latest send attempt</string>
+    <string name="part_report_unavailable">No part reports are available for this message.</string>
+    <string name="part_report_accepted">Carrier accepted %1$d of %2$d parts</string>
+    <string name="part_report_delivered">Delivery confirmed for %1$d of %2$d parts</string>
+    <string name="part_report_send_failed">Parts that failed to send: %1$d</string>
+    <string name="part_report_delivery_failed">Parts with a delivery failure: %1$d</string>
+    <string name="part_report_interrupted">Submission was interrupted. Only confirmed parts are counted.</string>
+    <string name="part_report_missing">A missing delivery report leaves that part’s delivery unknown.</string>
+</resources>

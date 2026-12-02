@@ -1,0 +1,4 @@
+<resources>
+    <string name="message_text_size_title">اندازهٔ متن پیام</string>
+    <string name="message_text_size_sample">متن پیام‌ها در گفتگو با این اندازه نمایش داده می‌شود.</string>
+</resources>

@@ -1,21 +1,24 @@
 package com.kheyr.sms.ui
 
-import java.text.BreakIterator
-
 object AvatarInitials {
+    private val grapheme = Regex("""\X""")
+
     fun from(displayName: String): String {
-        val trimmed = displayName.trim()
-        if (trimmed.isEmpty()) return "?"
-        val iterator = BreakIterator.getCharacterInstance()
-        iterator.setText(trimmed)
-        val start = iterator.first()
-        val end = iterator.next()
-        if (end == BreakIterator.DONE) return trimmed.take(1)
-        val firstGrapheme = trimmed.substring(start, end)
-        return if (firstGrapheme.length == 1 && firstGrapheme[0].isLetter()) {
-            firstGrapheme.uppercase()
+        val name = displayName.trim()
+        val first = grapheme.find(name)?.value ?: return "?"
+        if (!Character.isLetter(first.codePointAt(0))) return first
+
+        val lastWordStart = name.indexOfLast(Char::isWhitespace) + 1
+        if (lastWordStart == 0) return first.uppercase()
+        val last = grapheme.find(name, lastWordStart)?.value ?: return first.uppercase()
+        if (!Character.isLetter(last.codePointAt(0))) return first.uppercase()
+
+        // Keep Persian initials legible as two isolated letters in the small avatar.
+        val separator = if (Character.getDirectionality(first.codePointAt(0)) == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC) {
+            "\u200C"
         } else {
-            firstGrapheme
+            ""
         }
+        return first.uppercase() + separator + last.uppercase()
     }
 }

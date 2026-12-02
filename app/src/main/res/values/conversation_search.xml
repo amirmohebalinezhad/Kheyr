@@ -1,0 +1,9 @@
+<resources>
+    <string name="conversation_search_action">Search in conversation</string>
+    <string name="conversation_call_action">Call sender</string>
+    <string name="conversation_back_action">Back</string>
+    <string name="conversation_actions_menu">Conversation actions</string>
+    <string name="search_match_position">%1$d of %2$d</string>
+    <string name="search_previous_match">Previous match</string>
+    <string name="search_next_match">Next match</string>
+</resources>

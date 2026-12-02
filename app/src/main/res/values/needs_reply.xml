@@ -1,0 +1,5 @@
+<resources>
+    <string name="needs_reply_filter">Needs a reply</string>
+    <string name="needs_reply_empty">No conversations awaiting a reply</string>
+    <string name="needs_reply_description">Messages from numbers you can reply to stay here until you send a reply. Reading a message or failing to send keeps it here.</string>
+</resources>

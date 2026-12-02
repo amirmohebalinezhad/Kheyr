@@ -1,0 +1,5 @@
+<resources>
+    <string name="jump_date">Jump to date</string>
+    <string name="jump_choose_month">Choose another month</string>
+    <string name="jump_no_days">No dates in these results.</string>
+</resources>

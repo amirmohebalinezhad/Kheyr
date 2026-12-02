@@ -1,0 +1,7 @@
+<resources>
+    <string name="last_sim_filter">Last message SIM · %1$s</string>
+    <string name="last_sim_all">All SIMs</string>
+    <string name="last_sim_line">SIM %1$d · %2$s</string>
+    <string name="last_sim_empty">No conversations on this SIM</string>
+    <string name="last_sim_empty_detail">Conversations whose latest message used this SIM appear here.</string>
+</resources>

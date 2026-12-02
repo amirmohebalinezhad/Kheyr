@@ -1,0 +1,8 @@
+<resources>
+    <string name="share_replace_draft">پیام جدید باز شود؟</string>
+    <string name="share_replace_explanation">پیش‌نویس گفتگو ذخیره می‌ماند. متن اشتراکی به پیش‌نویس گیرنده اضافه می‌شود.</string>
+    <string name="share_replace_unsaved">با باز کردن پیام جدید، متنی که اکنون می‌نویسید جایگزین می‌شود.</string>
+    <string name="draft_storage_unavailable">ذخیرهٔ پیش‌نویس در دسترس نیست. برای حفظ متن، گفتگو را باز نگه دارید.</string>
+    <string name="share_use_new">باز کردن پیام جدید</string>
+    <string name="share_keep_draft">حفظ پیش‌نویس</string>
+</resources>

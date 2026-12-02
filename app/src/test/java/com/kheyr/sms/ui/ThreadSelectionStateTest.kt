@@ -7,6 +7,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ThreadSelectionStateTest {
+    @Test fun selectAllReplacesHiddenSelectionsAndDoesNotIncludeFutureRows() {
+        val selected = ThreadSelectionState(setOf(100L)).selectAll(setOf(1L, 3L))
+        assertEquals(setOf(1L, 3L), selected.request(ThreadBulkAction.Archive).threadIds)
+        assertFalse(selected.isSelected(100L))
+        assertFalse(selected.selectAll(emptySet()).isSelectionMode)
+    }
+
     @Test fun longPressSelectsThreadAndEntersSelectionMode() {
         val state = ThreadSelectionState().select(42L)
 

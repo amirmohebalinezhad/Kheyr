@@ -23,6 +23,7 @@ class SpamScorer(private val ruleSet: SpamRuleSet) {
         val normalizedBody = PersianTextNormalizer.normalize(body)
         var total = 0
         val triggered = mutableListOf<String>()
+        val weights = linkedMapOf<SpamRuleType, Int>()
         // Insertion-ordered so that ties resolve on pack order rather than on hash order.
         val categoryScores = LinkedHashMap<String, Int>()
         var safeRuleId: String? = null
@@ -33,6 +34,7 @@ class SpamScorer(private val ruleSet: SpamRuleSet) {
             if (!rule.enabled || !matches(rule, sender, normalizedBody, senderIsContact)) return@forEach
             if (rule.type == SpamRuleType.KnownSafeSender && safeRuleId == null) safeRuleId = rule.id
             total += rule.score
+            weights[rule.type] = (weights[rule.type] ?: 0) + rule.score
             triggered += rule.id
             rule.category?.let { category ->
                 categoryScores[category] = (categoryScores[category] ?: 0) + rule.categoryWeight
@@ -43,14 +45,16 @@ class SpamScorer(private val ruleSet: SpamRuleSet) {
 
         val safeRule = safeRuleId
         if (safeRule != null) {
-            return SpamScore(0, listOf(safeRule), SpamClassification.Normal, categoryScores, category)
+            return SpamScore(0, listOf(safeRule), SpamClassification.Normal, categoryScores, category,
+                SpamEvidence(ruleSet.version, ruleSet.threshold, SpamClassification.Normal, mapOf(SpamRuleType.KnownSafeSender to 0)))
         }
         val classification = when {
             total >= ruleSet.threshold -> SpamClassification.Spam
             total >= SUSPICIOUS_THRESHOLD -> SpamClassification.Suspicious
             else -> SpamClassification.Normal
         }
-        return SpamScore(total, triggered, classification, categoryScores, category)
+        return SpamScore(total, triggered, classification, categoryScores, category,
+            SpamEvidence(ruleSet.version, ruleSet.threshold, classification, weights))
     }
 
     private fun matches(rule: SpamRule, sender: String, body: String, senderIsContact: Boolean): Boolean = when (rule.type) {

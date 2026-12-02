@@ -7,6 +7,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SmsComposerStateReducerTest {
+    @Test fun appendingNumberUsesCurrentDraftAndKeepsFormatting() {
+        val phone = "+۹۸ (۰۲۱) ۰۰۱۲"
+        assertEquals(phone, appendDraftText("", phone))
+        assertEquals("Edited $phone", appendDraftText("Edited", phone))
+        assertEquals("Edited\n$phone", appendDraftText("Edited\n", phone))
+        assertEquals("Edited", appendDraftText("Edited", " "))
+    }
     private val reducer = SmsComposerStateReducer()
 
     @Test fun validatesBodyAndSimBeforeSending() {

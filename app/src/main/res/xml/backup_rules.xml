@@ -27,6 +27,8 @@
 
     <!-- Keystore-wrapped secrets: db passphrase, sync content key, auth + refresh tokens. -->
     <exclude domain="sharedpref" path="kheyr_secure_db.xml" />
+    <exclude domain="sharedpref" path="kheyr_conversation_drafts.xml" />
+    <exclude domain="sharedpref" path="kheyr_bale.xml" />
     <exclude domain="sharedpref" path="kheyr_sync_key_store.xml" />
     <exclude domain="sharedpref" path="kheyr_prefs.xml" />
 

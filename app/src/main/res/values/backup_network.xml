@@ -1,0 +1,4 @@
+<resources>
+    <string name="backup_unmetered_only">Use unmetered connections only</string>
+    <string name="backup_unmetered_description">Wait for an unmetered network, such as home Wi-Fi, before starting scheduled backups.</string>
+</resources>

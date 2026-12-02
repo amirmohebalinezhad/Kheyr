@@ -1,5 +1,16 @@
 package com.kheyr.sms.ui
 
+internal fun appendDraftText(current: String, insertion: String): String {
+    if (insertion.isBlank()) return current
+    val separator = if (current.isEmpty() || current.last().isWhitespace() || insertion.first().isWhitespace()) "" else " "
+    return current + separator + insertion
+}
+
+data class ComposerSubmission(val recipient: String, val body: String, val subscriptionId: Int?) {
+    fun stillMatches(address: String, draft: String, sendingSim: Int?): Boolean =
+        address == recipient && draft == body && sendingSim == subscriptionId
+}
+
 class SmsComposerStateReducer {
     fun reduce(state: SmsComposerState, event: SmsComposerEvent): SmsComposerState = when (event) {
         is SmsComposerEvent.BodyChanged -> state.copy(body = event.body, error = null)

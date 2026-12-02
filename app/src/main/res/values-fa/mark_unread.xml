@@ -1,0 +1,5 @@
+<resources>
+    <string name="thread_mark_read">علامت‌زدن به‌عنوان خوانده‌شده</string>
+    <string name="thread_mark_unread">علامت‌زدن به‌عنوان خوانده‌نشده</string>
+    <string name="thread_unread_no_change">پیام دریافتی دیگری برای علامت‌زدن وجود ندارد.</string>
+</resources>

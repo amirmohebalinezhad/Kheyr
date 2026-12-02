@@ -9,6 +9,31 @@ import org.junit.Test
 class NotificationPolicyResolverTest {
     private val resolver = NotificationPolicyResolver()
 
+    @Test fun quietHoursIncludeStartExcludeEndAndWrapAtMidnight() {
+        val overnight = QuietHours(true, 22 * 60, 7 * 60)
+        fun quiet(hours: QuietHours, at: String) = hours.contains(java.time.LocalTime.parse(at))
+        assertEquals(false, quiet(overnight, "21:59"))
+        assertEquals(true, quiet(overnight, "22:00"))
+        assertEquals(true, quiet(overnight, "00:00"))
+        assertEquals(true, quiet(overnight, "06:59"))
+        assertEquals(false, quiet(overnight, "07:00"))
+        assertEquals(false, quiet(overnight.copy(enabled = false), "00:01"))
+        assertEquals(true, quiet(QuietHours(true, 100, 100), "12:00"))
+        assertEquals(true, quiet(QuietHours(true, 600, 660), "10:00"))
+        assertEquals(false, quiet(QuietHours(true, 600, 660), "11:00"))
+    }
+
+    @Test fun quietHoursPreserveSuppressionAndHiddenContent() {
+        val silent = input(globalSettings = NotificationSettings(quietHours = QuietHours(true),
+            contentMode = NotificationContentMode.HideSenderAndPreview)).copy(receivedLocalTime = java.time.LocalTime.MIDNIGHT)
+        val posted = resolver.resolve(silent) as NotificationPolicyDecision.Post
+        assertEquals(NotificationSoundMode.Silent, posted.soundMode)
+        assertEquals(false, posted.vibrate)
+        assertEquals("New message", posted.title)
+        assertEquals("Open Kheyr to read it", posted.body)
+        assertEquals(NotificationPolicyDecision.Suppress, resolver.resolve(silent.copy(senderBlocked = true)))
+    }
+
     @Test fun spamAndBlockedSendersAreSuppressed() {
         assertEquals(NotificationPolicyDecision.Suppress, resolver.resolve(input(spamClassification = SpamClassification.Spam)))
         assertEquals(NotificationPolicyDecision.Suppress, resolver.resolve(input(senderBlocked = true)))

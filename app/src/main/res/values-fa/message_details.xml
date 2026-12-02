@@ -1,0 +1,16 @@
+<resources>
+    <string name="message_details">جزئیات پیام</string>
+    <string name="detail_time">تاریخ و ساعت</string>
+    <string name="detail_direction">جهت پیام</string>
+    <string name="detail_incoming">ورودی</string>
+    <string name="detail_outgoing">خروجی</string>
+    <string name="detail_sender">فرستنده</string>
+    <string name="detail_recipient">گیرنده</string>
+    <string name="detail_status">وضعیت</string>
+    <string name="detail_received">دریافت شده</string>
+    <string name="detail_sending">در حال ارسال</string>
+    <string name="detail_sent">ارسال شده</string>
+    <string name="detail_delivered">تحویل داده شده</string>
+    <string name="detail_failed">ارسال ناموفق</string>
+    <string name="detail_sim">سیم‌کارت</string>
+</resources>

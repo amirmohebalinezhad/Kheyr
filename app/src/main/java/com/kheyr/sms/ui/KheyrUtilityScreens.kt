@@ -38,6 +38,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -58,50 +59,85 @@ import com.kheyr.sms.data.SmsThread
 import com.kheyr.sms.desktop.PairingQrCodec
 import com.kheyr.sms.desktop.PairingQrResult
 import com.kheyr.sms.desktop.PairingQrValidator
+import com.kheyr.sms.desktop.PairingApproval
+import com.kheyr.sms.desktop.PairingQrContent
+import com.kheyr.sms.desktop.approveReviewedPairing
 import com.kheyr.sms.settings.HelpFeedbackModel
+import com.kheyr.sms.settings.ThreadSnooze
+import androidx.compose.ui.res.stringResource
+import com.kheyr.sms.R
 import com.kheyr.sms.thread.ThreadBulkAction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun DesktopSyncScreen(api: KheyrApiService, onStatus: (String) -> Unit) {
+fun DesktopSyncScreen(api: KheyrApiService, signedIn: Boolean, onStatus: (String) -> Unit) {
     val topInset = KheyrChromeInsets.shellTop()
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var devices by remember { mutableStateOf<List<RemoteDevice>>(emptyList()) }
-    var loading by remember { mutableStateOf(false) }
+    var devices by remember(signedIn) { mutableStateOf<List<RemoteDevice>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var refreshFailed by remember { mutableStateOf(false) }
+    var refreshNumber by remember { mutableIntStateOf(0) }
+    var review by remember(signedIn) { mutableStateOf<PairingQrContent?>(null) }
+    var approving by remember(signedIn) { mutableStateOf(false) }
 
     fun refresh() {
-        if (!ApiConfig.isConfigured) return
-        loading = true
-        scope.launch(Dispatchers.IO) {
-            val result = api.listDevices().filter { it.isDesktop }
-            withContext(Dispatchers.Main) {
-                devices = result
-                loading = false
-            }
-        }
+        refreshNumber++
     }
 
     val scanLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
         val raw = result.contents
         if (raw == null) {
-            onStatus("Pairing cancelled")
             return@rememberLauncherForActivityResult
         }
-        when (val parsed = PairingQrValidator.validate(PairingQrCodec.parse(raw), System.currentTimeMillis() / 1000)) {
+        val content = PairingQrCodec.parse(raw)
+        when (val parsed = PairingQrValidator.validate(content, System.currentTimeMillis() / 1000)) {
             is PairingQrResult.Invalid -> onStatus(parsed.reason)
-            is PairingQrResult.Valid -> scope.launch(Dispatchers.IO) {
-                val ok = api.approvePairing(parsed.sessionId, "Desktop") != null
-                withContext(Dispatchers.Main) {
-                    onStatus(if (ok) "Desktop paired" else "Pairing failed — check connection")
-                    if (ok) refresh()
-                }
-            }
+            is PairingQrResult.Valid -> if (signedIn) review = content
         }
     }
 
-    LaunchedEffect(Unit) { refresh() }
+    review?.let { code ->
+        DesktopPairingReview(code, onCancel = { review = null }, onApprove = { name ->
+            if (!approving && signedIn) {
+                approving = true
+                review = null
+                scope.launch {
+                    try {
+                        val result = withContext(Dispatchers.IO) {
+                            approveReviewedPairing(code, name, System.currentTimeMillis() / 1000) { sessionId, label ->
+                                api.approvePairing(sessionId, label)?.optBoolean("approved") == true
+                            }
+                        }
+                        val text = when (result) {
+                            PairingApproval.Paired -> R.string.pair_review_success
+                            PairingApproval.InvalidCode -> R.string.pair_review_expired
+                            PairingApproval.InvalidName -> R.string.pair_review_name
+                            PairingApproval.Unconfirmed -> R.string.pair_review_failed
+                        }
+                        onStatus(context.getString(text))
+                        if (result == PairingApproval.Paired || result == PairingApproval.Unconfirmed) refresh()
+                    } finally {
+                        approving = false
+                    }
+                }
+            }
+        })
+    }
+
+    LaunchedEffect(api, signedIn, refreshNumber) {
+        if (!signedIn || !ApiConfig.isConfigured) {
+            loading = false
+            return@LaunchedEffect
+        }
+        loading = true
+        val result = withContext(Dispatchers.IO) { api.listDevices() }
+        refreshFailed = result == null
+        if (result != null) devices = result.filter { it.isDesktop }
+        loading = false
+    }
 
     Column(
         Modifier
@@ -142,8 +178,11 @@ fun DesktopSyncScreen(api: KheyrApiService, onStatus: (String) -> Unit) {
                 )
                 Spacer(Modifier.height(2.dp))
                 Surface(
+                    enabled = !approving,
                     onClick = {
-                        if (!ApiConfig.isConfigured) {
+                        if (!signedIn) {
+                            onStatus(context.getString(R.string.device_list_signed_out))
+                        } else if (!ApiConfig.isConfigured) {
                             onStatus("Configure the backend URL first")
                         } else {
                             scanLauncher.launch(
@@ -171,8 +210,16 @@ fun DesktopSyncScreen(api: KheyrApiService, onStatus: (String) -> Unit) {
             }
         }
 
-        KheyrSectionHeader("Paired desktops")
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween) {
+            KheyrSectionHeader(stringResource(R.string.device_list_title))
+            if (signedIn && ApiConfig.isConfigured) TextButton(onClick = ::refresh, enabled = !loading) {
+                Text(stringResource(R.string.device_list_refresh))
+            }
+        }
+        if (refreshFailed && signedIn) InfoCard(text = stringResource(R.string.device_list_failed))
         when {
+            !signedIn -> InfoCard(text = stringResource(R.string.device_list_signed_out))
             !ApiConfig.isConfigured -> InfoCard(
                 text = "Configure the backend URL to pair and manage desktop devices.",
             )
@@ -183,6 +230,7 @@ fun DesktopSyncScreen(api: KheyrApiService, onStatus: (String) -> Unit) {
                     Text("Looking for paired devices…", style = MaterialTheme.typography.bodySmall)
                 }
             }
+            refreshFailed && devices.isEmpty() -> Unit
             devices.isEmpty() -> KheyrCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 0.dp)) {
                 Row(
                     modifier = Modifier.padding(18.dp),
@@ -222,6 +270,12 @@ fun DesktopSyncScreen(api: KheyrApiService, onStatus: (String) -> Unit) {
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            device.lastActiveAtEpochSeconds?.let { last ->
+                                val time = android.text.format.DateUtils.formatDateTime(context, last * 1000,
+                                    android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_YEAR or
+                                        android.text.format.DateUtils.FORMAT_SHOW_TIME)
+                                Text(stringResource(R.string.device_list_last_active, time), style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                         OutlinedButton(
                             onClick = {
@@ -229,7 +283,10 @@ fun DesktopSyncScreen(api: KheyrApiService, onStatus: (String) -> Unit) {
                                     val ok = api.revokeDevice(device.id)
                                     withContext(Dispatchers.Main) {
                                         onStatus(if (ok) "Device revoked" else "Revoke failed")
-                                        if (ok) refresh()
+                                        if (ok) {
+                                            devices = devices.filterNot { it.id == device.id }
+                                            refresh()
+                                        }
                                     }
                                 }
                             },
@@ -287,6 +344,8 @@ fun HelpScreen() {
         }
         KheyrSectionHeader("Get in touch")
         KheyrCard(modifier = Modifier.fillMaxWidth()) {
+            SupportDiagnosticsSetting()
+            KheyrMenuDivider()
             KheyrNavRow(
                 icon = KheyrIcons.Help,
                 title = "Help center",
@@ -339,14 +398,33 @@ private fun InfoCard(text: String) {
 fun ThreadActionDialog(
     thread: SmsThread,
     blocked: Boolean,
+    promotionsSilent: Boolean,
+    snoozeUntil: Long?,
+    onSnoozeChanged: (Long?) -> Unit,
     onDismiss: () -> Unit,
     onToggleBlock: () -> Unit,
+    onTogglePromotions: () -> Unit,
+    onExport: () -> Unit,
+    onAddContact: (() -> Unit)?,
     onAction: (ThreadBulkAction) -> Unit,
     onPin: () -> Unit,
+    onSenderLabel: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val title = thread.displayName.ifBlank { thread.address }
+    val shortcutContext = LocalContext.current
+    val supportsPin = remember(shortcutContext) {
+        shortcutContext.getSystemService(android.content.pm.ShortcutManager::class.java)?.isRequestPinShortcutSupported == true
+    }
     val subtitle = if (title == thread.address) "Not in contacts" else thread.address
+    var choosingSnooze by remember(thread.id) { mutableStateOf(false) }
+    var activeUntil by remember(snoozeUntil) { mutableStateOf(snoozeUntil) }
+    LaunchedEffect(snoozeUntil) {
+        if (snoozeUntil != null) {
+            kotlinx.coroutines.delay((snoozeUntil - System.currentTimeMillis()).coerceAtLeast(0))
+            activeUntil = null
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -358,6 +436,7 @@ fun ThreadActionDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -383,17 +462,39 @@ fun ThreadActionDialog(
                 }
             }
             KheyrCard(modifier = Modifier.fillMaxWidth()) {
+                ThreadActionItem(icon = KheyrIcons.Compose, label = stringResource(R.string.sender_label), onClick = onSenderLabel)
+                KheyrMenuDivider()
+                if (onAddContact != null) {
+                    ThreadActionItem(
+                        icon = KheyrIcons.Contacts,
+                        label = stringResource(R.string.add_sender_to_contacts),
+                        onClick = onAddContact,
+                    )
+                    KheyrMenuDivider()
+                }
                 ThreadActionItem(
                     icon = KheyrIcons.Pin,
                     label = if (thread.isPinned) "Unpin conversation" else "Pin conversation",
                     tint = KheyrColors.Amber,
                     onClick = onPin,
                 )
+                if (supportsPin) {
+                    KheyrMenuDivider()
+                    ThreadActionItem(
+                        icon = KheyrIcons.Chat,
+                        label = stringResource(R.string.shortcut_pin_thread),
+                        onClick = {
+                            val requested = runCatching { com.kheyr.sms.ConversationShortcut.pin(shortcutContext, thread) }.getOrDefault(false)
+                            if (requested) onDismiss()
+                            else android.widget.Toast.makeText(shortcutContext, R.string.shortcut_pin_unavailable, android.widget.Toast.LENGTH_SHORT).show()
+                        },
+                    )
+                }
                 KheyrMenuDivider()
                 ThreadActionItem(
                     icon = Icons.Default.Check,
-                    label = "Mark as read",
-                    onClick = { onAction(ThreadBulkAction.MarkRead) },
+                    label = stringResource(if (thread.unreadCount > 0) R.string.thread_mark_read else R.string.thread_mark_unread),
+                    onClick = { onAction(if (thread.unreadCount > 0) ThreadBulkAction.MarkRead else ThreadBulkAction.MarkUnread) },
                 )
                 KheyrMenuDivider()
                 ThreadActionItem(
@@ -416,10 +517,43 @@ fun ThreadActionDialog(
                     onClick = { onAction(ThreadBulkAction.Mute) },
                 )
                 KheyrMenuDivider()
+                val until = activeUntil
+                val localContext = LocalContext.current
+                val snoozeLabel = if (until == null) stringResource(R.string.snooze_conversation) else {
+                    val formatted = android.text.format.DateUtils.formatDateTime(localContext, until,
+                        android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_TIME)
+                    stringResource(R.string.snooze_ends, formatted)
+                }
+                ThreadActionItem(
+                    icon = Icons.Default.Notifications, label = snoozeLabel,
+                    onClick = { choosingSnooze = !choosingSnooze },
+                )
+                if (choosingSnooze) {
+                    Column(Modifier.padding(start = 16.dp)) {
+                        TextButton(onClick = { onSnoozeChanged(ThreadSnooze.OneHour.until()) }) { Text(stringResource(R.string.snooze_hour)) }
+                        TextButton(onClick = { onSnoozeChanged(ThreadSnooze.TomorrowMorning.until()) }) { Text(stringResource(R.string.snooze_morning)) }
+                        if (until != null) TextButton(onClick = { onSnoozeChanged(null) }) { Text(stringResource(R.string.snooze_end_now)) }
+                    }
+                }
+                KheyrMenuDivider()
+                ThreadActionItem(
+                    icon = KheyrIcons.Mute,
+                    label = androidx.compose.ui.res.stringResource(
+                        if (promotionsSilent) com.kheyr.sms.R.string.unmute_promotions else com.kheyr.sms.R.string.mute_promotions,
+                    ),
+                    onClick = onTogglePromotions,
+                )
+                KheyrMenuDivider()
                 ThreadActionItem(
                     icon = KheyrIcons.Block,
                     label = if (blocked) "Unblock sender" else "Block sender",
                     onClick = onToggleBlock,
+                )
+                KheyrMenuDivider()
+                ThreadActionItem(
+                    icon = Icons.Default.List,
+                    label = stringResource(R.string.export_conversation),
+                    onClick = onExport,
                 )
             }
             KheyrCard(modifier = Modifier.fillMaxWidth(), borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.2f)) {

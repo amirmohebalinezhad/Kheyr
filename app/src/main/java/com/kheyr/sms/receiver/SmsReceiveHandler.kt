@@ -24,6 +24,7 @@ class SmsReceiveHandler(
             // here too or newly arrived spam is invisible until the screen is reopened.
             SmsRefreshEvents.notifyThreadChanged(outcome.stored.threadId)
             if (outcome.treatedAsSpam) {
+                if (outcome.stored.protectedForwarding && shouldNotify(message)) notifier.show(outcome.stored, senderIsContact)
                 IncomingSmsResult.SpamSuppressed
             } else {
                 // The user restored this thread with "Not spam", so the classifier neither hides it
@@ -67,6 +68,9 @@ data class StoredIncomingSms(
     val sentAtMillis: Long?,
     val simSlot: Int?,
     val subscriptionId: Int?,
+    val messageCategories: Set<String> = emptySet(),
+    val localMessageId: Long? = null,
+    val protectedForwarding: Boolean = false,
 )
 
 enum class IncomingSmsResult { SpamSuppressed, NotificationPosted }

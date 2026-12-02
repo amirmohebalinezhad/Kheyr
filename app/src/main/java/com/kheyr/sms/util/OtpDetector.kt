@@ -9,7 +9,8 @@ object OtpDetector {
 
     fun findCopyableCode(body: String): String? {
         labeledCode.find(body)?.groupValues?.getOrNull(1)?.let { return DigitNormalizer.toAsciiDigits(it) }
-        val candidates = standaloneCode.findAll(body).map { DigitNormalizer.toAsciiDigits(it.groupValues[1]) }.toList()
-        return candidates.singleOrNull()
+        val candidate = standaloneCode.findAll(body).singleOrNull() ?: return null
+        if (MessageAmountDetector.ranges(body).any { candidate.range.first in it }) return null
+        return DigitNormalizer.toAsciiDigits(candidate.groupValues[1])
     }
 }

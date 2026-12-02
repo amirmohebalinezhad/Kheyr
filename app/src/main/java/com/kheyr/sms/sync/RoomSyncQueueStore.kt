@@ -3,6 +3,7 @@ package com.kheyr.sms.sync
 import com.kheyr.sms.data.MessageDirection
 import com.kheyr.sms.data.MessageStatus
 import com.kheyr.sms.data.SmsMessage
+import com.kheyr.sms.data.SmsMessageEntity
 import com.kheyr.sms.data.SyncQueueDao
 import com.kheyr.sms.data.SyncQueueEntity
 import com.kheyr.sms.settings.ThreadNotificationSettings
@@ -10,8 +11,19 @@ import com.kheyr.sms.sync.crypto.EncryptedSmsBody
 import org.json.JSONObject
 import java.time.Instant
 
-class RoomSyncQueueStore(private val dao: SyncQueueDao) : SyncQueueStore {
-    override fun pendingRecords(limit: Int): List<SyncQueueRecord> = dao.pending(limit).mapNotNull(::decode)
+internal fun pinQueueEvent(id: Long, pinned: Boolean, at: Instant?): SyncQueueEntity = SyncQueueEntity(
+    eventType = "pin",
+    payloadJson = JSONObject().put("thread_id", id).put("is_pinned", pinned).put("pinned_at", at?.toString().orEmpty()).toString(),
+    createdAt = Instant.now(),
+)
+
+internal fun deleteQueueEvent(thread: Long, id: Long, at: Instant): SyncQueueEntity = SyncQueueEntity(
+    eventType = "delete", payloadJson = JSONObject().put("thread_id", thread).put("message_id", id).put("deleted_at", at.toString()).toString(),
+    createdAt = at,
+)
+
+class RoomSyncQueueStore(private val dao: SyncQueueDao, private val throughId: Long = Long.MAX_VALUE) : SyncQueueStore {
+    override fun pendingRecords(limit: Int): List<SyncQueueRecord> = dao.pending(limit, throughId).mapNotNull(::decode)
 
     override fun markUploaded(queueIds: List<Long>) {
         if (queueIds.isNotEmpty()) dao.markUploaded(queueIds)
@@ -32,6 +44,13 @@ class RoomSyncQueueStore(private val dao: SyncQueueDao) : SyncQueueStore {
         )
     }
 
+    fun enqueueInitialMessages(messages: List<SmsMessage>) {
+        val now = Instant.now()
+        dao.insertBatch(messages.map { message ->
+            SyncQueueEntity(eventType = "initial_backfill", payloadJson = messageJson(message, false).toString(), createdAt = now)
+        })
+    }
+
     fun enqueueThreadState(threadId: Long, eventType: String, payload: JSONObject) {
         dao.insert(
             SyncQueueEntity(
@@ -40,6 +59,10 @@ class RoomSyncQueueStore(private val dao: SyncQueueDao) : SyncQueueStore {
                 createdAt = Instant.now(),
             ),
         )
+    }
+
+    fun enqueueDeletes(messages: List<SmsMessageEntity>, at: Instant) {
+        dao.insertBatch(messages.map { deleteQueueEvent(it.threadId, it.id, at) })
     }
 
     private fun decode(entity: SyncQueueEntity): SyncQueueRecord? = runCatching {

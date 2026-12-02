@@ -5,6 +5,12 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class OtpDetectorTest {
+    @Test fun labeledAmountIsNotOfferedAsAnOtpAndAnActualLabeledOtpStillWorks() {
+        assertNull(OtpDetector.findCopyableCode("واریز ۰۰۶۰۰۰ تومان"))
+        assertNull(OtpDetector.findCopyableCode("Paid IRR 123456"))
+        assertEquals("007890", OtpDetector.findCopyableCode("OTP: 007890. Amount 123456 ریال"))
+    }
+
     @Test
     fun findsLabeledCode() {
         assertEquals("123456", OtpDetector.findCopyableCode("Your verification code is 123456"))

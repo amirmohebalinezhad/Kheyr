@@ -2,15 +2,12 @@ package com.kheyr.sms.receiver
 
 import android.annotation.SuppressLint
 import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.provider.ContactsContract
@@ -30,6 +27,7 @@ import com.kheyr.sms.domain.SpamClassification
 import com.kheyr.sms.domain.SpamRuleSet
 import com.kheyr.sms.domain.SpamScore
 import com.kheyr.sms.notifications.IncomingNotificationActions
+import com.kheyr.sms.notifications.IncomingMessageChannel
 import com.kheyr.sms.preferences.AppPreferences
 import com.kheyr.sms.settings.NotificationContentMode
 import com.kheyr.sms.settings.NotificationPolicyResolver
@@ -85,6 +83,7 @@ class RoomIncomingSmsStore(
                     message.sentAtMillis,
                     message.simSlot,
                     message.subscriptionId,
+                    messageCategories = score.categoryScores.keys,
                 )
             }
         }
@@ -106,7 +105,7 @@ class RoomIncomingSmsStore(
         val threadId = telephonyId?.let(::threadIdForMessageRow)
             ?: ThreadIdResolver.getOrCreateThreadId(context, message.sender)
 
-        repository.insertIncomingSms(
+        val localId = repository.insertIncomingSms(
             threadId = threadId,
             address = message.sender,
             body = message.body,
@@ -121,12 +120,13 @@ class RoomIncomingSmsStore(
             // with delivery notices, so the thread-level metadata cannot stand in for it.
             categoryId = score.category,
             spamScore = score.total,
+            receiptEvidence = score.evidence?.encode(),
         )
         // autoMarkSpam is a no-op once the user has restored the thread with "Not spam", so a later
         // spam-scoring message cannot hide a conversation the user explicitly corrected. It reports
         // back whether the thread really is spam now, so the caller can still notify when it is not.
         if (spam || markSpam) onSpamFlagged(repository.autoMarkSpam(threadId))
-        return StoredIncomingSms(
+        val stored = StoredIncomingSms(
             threadId,
             message.sender,
             message.body,
@@ -134,7 +134,16 @@ class RoomIncomingSmsStore(
             message.sentAtMillis,
             message.simSlot,
             message.subscriptionId,
+            messageCategories = score.categoryScores.keys,
+            localMessageId = localId.takeIf { it > 0 },
         )
+        val privateNotice = try {
+            com.kheyr.sms.bale.BaleDeliveryWorker.receive(context, stored)
+        } catch (_: Exception) {
+            android.util.Log.w("BaleDelivery", "Unable to queue forwarding")
+            false
+        }
+        return if (privateNotice) stored.copy(protectedForwarding = true) else stored
     }
 
     private fun threadIdForMessageRow(messageRowId: Long): Long? = context.contentResolver.query(
@@ -165,7 +174,7 @@ class PolicyAwareIncomingSmsNotifier(
         val displayName = profile?.displayName?.takeIf { it.isNotBlank() } ?: message.sender
         val senderIsKnown = senderIsContact || profile != null
         val globalSettings = preferences.notificationSettings()
-        val muted = dao.smsDao().isThreadMuted(message.threadId) == true
+        val muted = dao.smsDao().isThreadMuted(message.threadId) == true || preferences.activeSnoozeUntil(message.threadId) != null
         val decision = resolver.resolve(
             com.kheyr.sms.settings.NotificationPolicyInput(
                 sender = message.sender,
@@ -176,11 +185,14 @@ class PolicyAwareIncomingSmsNotifier(
                 spamClassification = SpamClassification.Normal,
                 globalSettings = globalSettings,
                 threadSettings = ThreadNotificationSettings(message.threadId, muted = muted),
+                silencePromotions = preferences.silencesPromotions(message.sender),
+                messageCategories = message.messageCategories,
+                receivedLocalTime = Instant.ofEpochMilli(message.receivedAtMillis).atZone(java.time.ZoneId.systemDefault()).toLocalTime(),
             ),
         )
         if (decision is com.kheyr.sms.settings.NotificationPolicyDecision.Suppress) return
         decision as com.kheyr.sms.settings.NotificationPolicyDecision.Post
-        ensureChannel()
+        IncomingMessageChannel.ensure(context)
         val intent = Intent(context, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_THREAD_ID, message.threadId)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -191,15 +203,25 @@ class PolicyAwareIncomingSmsNotifier(
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, IncomingMessageChannel.id)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(decision.title)
+            .setContentTitle(when {
+                message.protectedForwarding -> context.getString(R.string.forward_private_title)
+                globalSettings.contentMode == NotificationContentMode.HideSenderAndPreview -> context.getString(R.string.hidden_sms_title)
+                else -> decision.title
+            })
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             // PRIORITY_HIGH drives heads-up (pop-up) display on pre-O; the HIGH-importance channel does it on O+.
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-        decision.body?.let {
+        val previewVisible = !message.protectedForwarding && globalSettings.contentMode == NotificationContentMode.ShowSenderAndPreview
+        builder.setAllowSystemGeneratedContextualActions(previewVisible)
+        (when {
+            message.protectedForwarding -> context.getString(R.string.forward_private_body)
+            globalSettings.contentMode == NotificationContentMode.HideSenderAndPreview -> context.getString(R.string.hidden_sms_body)
+            else -> decision.body
+        })?.let {
             builder.setContentText(it)
             // BigTextStyle expands to show the full message text instead of a single truncated line.
             builder.setStyle(NotificationCompat.BigTextStyle().bigText(it))
@@ -209,10 +231,15 @@ class PolicyAwareIncomingSmsNotifier(
         } else if (decision.vibrate) {
             builder.setDefaults(NotificationCompat.DEFAULT_VIBRATE)
         }
-        profile?.photoUri?.let { loadNotificationIcon(it) }?.let(builder::setLargeIcon)
-        val previewVisible = globalSettings.contentMode == NotificationContentMode.ShowSenderAndPreview
-        addActions(builder, message, notificationId, previewVisible)
-        NotificationManagerCompat.from(context).notify(notificationId, builder.build())
+        if (!message.protectedForwarding && globalSettings.contentMode != NotificationContentMode.HideSenderAndPreview) {
+            profile?.photoUri?.let { loadNotificationIcon(it) }?.let(builder::setLargeIcon)
+            addActions(builder, message, notificationId, previewVisible, globalSettings.hideOnLockScreen)
+        }
+        val notification = builder.build().apply {
+            extras.putString(IncomingSmsNotifications.CONTENT_MODE, globalSettings.contentMode.name)
+            extras.putBoolean(IncomingSmsNotifications.PROTECTED, message.protectedForwarding)
+        }
+        IncomingSmsNotifications.post(context, horizon(message), notification)
     }
 
     private fun addActions(
@@ -220,41 +247,49 @@ class PolicyAwareIncomingSmsNotifier(
         message: StoredIncomingSms,
         notificationId: Int,
         previewVisible: Boolean,
+        hideOnLockScreen: Boolean,
     ) {
         // "Copy code" is the primary action for OTP messages, but only when previews are visible so a
         // hidden-content notification never leaks a verification code.
         val code = if (previewVisible) IncomingNotificationActions.copyableCode(message.body) else null
         if (code != null) {
-            val copyIntent = Intent(context, CopyCodeActivity::class.java).putExtra(CopyCodeActivity.EXTRA_CODE, code)
+            val copyIntent = Intent(context, CopyCodeActivity::class.java).setData(horizon(message).uri)
+                .putExtra(CopyCodeActivity.EXTRA_CODE, code)
             val copyPending = PendingIntent.getActivity(
                 context,
                 notificationId * 4 + 1,
                 copyIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-            builder.addAction(android.R.drawable.ic_menu_save, context.getString(R.string.notification_action_copy_code), copyPending)
+            builder.addAction(NotificationCompat.Action.Builder(android.R.drawable.ic_menu_save,
+                context.getString(R.string.notification_action_copy_code), copyPending).setAuthenticationRequired(true).build())
         }
 
-        val remoteInput = RemoteInput.Builder(NotificationActionReceiver.KEY_REPLY_TEXT)
-            .setLabel(context.getString(R.string.notification_reply_hint))
-            .build()
-        val replyIntent = actionIntent(NotificationActionReceiver.ACTION_REPLY, message, notificationId)
-        val replyPending = PendingIntent.getBroadcast(
-            context,
-            notificationId * 4 + 2,
-            replyIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
-        )
-        val replyAction = NotificationCompat.Action.Builder(
-            android.R.drawable.ic_menu_send,
-            context.getString(R.string.notification_action_reply),
-            replyPending,
-        )
-            .addRemoteInput(remoteInput)
-            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
-            .setAllowGeneratedReplies(true)
-            .build()
-        builder.addAction(replyAction)
+        val savedSim = preferences.conversationSim(message.sender)
+        if (PhoneNumberNormalizer.supportsSmsReply(message.sender) && (savedSim == null ||
+                com.kheyr.sms.telephony.SimRepository(context).activeSims().any { it.subscriptionId == savedSim })) {
+            val remoteInput = RemoteInput.Builder(NotificationActionReceiver.KEY_REPLY_TEXT)
+                .setLabel(context.getString(R.string.notification_reply_hint))
+                .build()
+            val replyIntent = actionIntent(NotificationActionReceiver.ACTION_REPLY, message, notificationId)
+            val replyPending = PendingIntent.getBroadcast(
+                context,
+                notificationId * 4 + 2,
+                replyIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+            )
+            val replyAction = NotificationCompat.Action.Builder(
+                android.R.drawable.ic_menu_send,
+                context.getString(R.string.notification_action_reply),
+                replyPending,
+            )
+                .addRemoteInput(remoteInput)
+                .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+                .setAllowGeneratedReplies(previewVisible)
+                .setAuthenticationRequired(hideOnLockScreen)
+                .build()
+            builder.addAction(replyAction)
+        }
 
         val markReadIntent = actionIntent(NotificationActionReceiver.ACTION_MARK_READ, message, notificationId)
         val markReadPending = PendingIntent.getBroadcast(
@@ -263,16 +298,20 @@ class PolicyAwareIncomingSmsNotifier(
             markReadIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        builder.addAction(android.R.drawable.ic_menu_view, context.getString(R.string.notification_action_mark_read), markReadPending)
+        builder.addAction(NotificationCompat.Action.Builder(android.R.drawable.ic_menu_view,
+            context.getString(R.string.notification_action_mark_read), markReadPending).setAuthenticationRequired(hideOnLockScreen).build())
     }
 
     private fun actionIntent(action: String, message: StoredIncomingSms, notificationId: Int): Intent =
         Intent(context, NotificationActionReceiver::class.java)
             .setAction(action)
+            .setData(horizon(message).uri)
             .putExtra(NotificationActionReceiver.EXTRA_THREAD_ID, message.threadId)
             .putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
             .putExtra(NotificationActionReceiver.EXTRA_RECIPIENT, message.sender)
             .apply { message.subscriptionId?.let { putExtra(NotificationActionReceiver.EXTRA_SUBSCRIPTION_ID, it) } }
+
+    private fun horizon(message: StoredIncomingSms) = ReadHorizon(message.threadId, message.receivedAtMillis, message.localMessageId ?: 0L)
 
     private fun canPostNotifications(): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -283,20 +322,12 @@ class PolicyAwareIncomingSmsNotifier(
         return NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
-    private fun loadNotificationIcon(photoUri: Uri) = runCatching {
-        context.contentResolver.openInputStream(photoUri)?.use(BitmapFactory::decodeStream)
-    }.getOrNull()
+    private fun loadNotificationIcon(photoUri: Uri) = com.kheyr.sms.contacts.ContactPhotoThumbnail.decode(
+        context, photoUri, (64 * context.resources.displayMetrics.density).toInt(),
+    )
 
     private fun stableNotificationId(threadId: Long): Int = IncomingSmsNotifications.notificationId(threadId)
 
-    private fun ensureChannel() {
-        // IMPORTANCE_HIGH is required for heads-up (pop-up) notifications on API 26+. A channel's
-        // importance is fixed once created, so a new id is used to upgrade existing installs.
-        val channel = NotificationChannel(CHANNEL_ID, "Messages", NotificationManager.IMPORTANCE_HIGH)
-        context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-    }
-
-    private companion object { const val CHANNEL_ID = "incoming_sms_messages" }
 }
 
 class AndroidContactLookup(private val context: Context) : SenderContactLookup {

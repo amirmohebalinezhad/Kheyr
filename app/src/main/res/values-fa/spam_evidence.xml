@@ -1,0 +1,23 @@
+<resources>
+    <string name="spam_explain_heading">ارزیابی هرزنامه</string>
+    <string name="spam_explain_manual">شما این گفتگو را به‌عنوان هرزنامه علامت زده‌اید.</string>
+    <string name="spam_explain_restored">شما این گفتگو را از هرزنامه خارج کرده‌اید.</string>
+    <string name="spam_explain_unknown">هنگام دریافت این پیام، ارزیابی آن ثبت نشده است.</string>
+    <string name="spam_explain_score">هنگام دریافت: %1$s. امتیاز %2$d، آستانهٔ هرزنامه %3$d (قوانین نسخهٔ %4$d).</string>
+    <string name="spam_verdict_spam">هرزنامه</string>
+    <string name="spam_verdict_suspicious">مشکوک</string>
+    <string name="spam_verdict_normal">عادی</string>
+    <string name="spam_no_match">هیچ قانون هرزنامه‌ای با این پیام مطابقت نداشت.</string>
+    <string name="spam_reason_weight">%1$s (%2$+d)</string>
+    <string name="spam_reason_exact">تطابق فرستنده با قانون</string>
+    <string name="spam_reason_sender">الگوی نام فرستنده</string>
+    <string name="spam_reason_prefix">پیش‌شماره</string>
+    <string name="spam_reason_keyword">واژهٔ کلیدی پیام</string>
+    <string name="spam_reason_pattern">الگوی متن پیام</string>
+    <string name="spam_reason_url">وجود پیوند</string>
+    <string name="spam_reason_link">الگوی پیوند مشکوک</string>
+    <string name="spam_reason_contact">فرستنده خارج از مخاطبین</string>
+    <string name="spam_reason_code">الگوی کد تأیید</string>
+    <string name="spam_reason_safe">قانون فرستندهٔ مورد اعتماد، امتیاز هرزنامه را صفر کرد.</string>
+    <string name="spam_reason_short">شمارهٔ کوتاه فرستنده</string>
+</resources>

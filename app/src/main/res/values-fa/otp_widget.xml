@@ -1,0 +1,8 @@
+<resources>
+    <string name="otp_widget_name">آخرین رمز یک‌بارمصرف</string>
+    <string name="otp_widget_description">نمایش آخرین رمز پیامکی و کپی آن با یک لمس</string>
+    <string name="otp_widget_empty">هنوز رمزی دریافت نشده</string>
+    <string name="otp_widget_copy">برای کپی لمس کنید</string>
+    <string name="otp_widget_copy_named">کپی رمز %1$s</string>
+    <string name="otp_widget_sample">۰۱۲۳۴۵</string>
+</resources>

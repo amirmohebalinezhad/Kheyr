@@ -1,0 +1,7 @@
+<resources>
+    <string name="conversation_sim_choose">انتخاب سیم‌کارت ارسال برای این گفتگو</string>
+    <string name="conversation_sim_remember">برای این گفتگو %1$s را به خاطر بسپار</string>
+    <string name="conversation_sim_forget">حذف سیم‌کارت ذخیره‌شده</string>
+    <string name="conversation_sim_marked">برای این گفتگو ذخیره شده است</string>
+    <string name="conversation_sim_unavailable">سیم‌کارت ذخیره‌شده در دسترس نیست. پیش از ارسال، سیم‌کارت دیگری انتخاب کنید.</string>
+</resources>

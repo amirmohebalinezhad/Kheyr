@@ -1,0 +1,9 @@
+<resources>
+    <string name="pin_arrange">Arrange pinned conversations</string>
+    <string name="pin_arrange_empty">Pin at least two conversations to arrange them.</string>
+    <string name="pin_move_up">Move %1$s up</string>
+    <string name="pin_move_down">Move %1$s down</string>
+    <string name="pin_auto_order">Use the conversation list’s sort order</string>
+    <string name="pin_order_error">Could not save this order. Check the current pins and try again.</string>
+    <string name="pin_save_order">Save order</string>
+</resources>

@@ -1,0 +1,4 @@
+<resources>
+    <string name="hardware_search">Search inbox or conversation</string>
+    <string name="hardware_new_message">New message from Chats or Contacts</string>
+</resources>

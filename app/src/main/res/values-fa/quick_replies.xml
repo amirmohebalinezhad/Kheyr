@@ -1,0 +1,11 @@
+<resources>
+    <string name="composer_tools">ابزارهای پیام</string>
+    <string name="insert_contact_number">درج شمارهٔ یک مخاطب</string>
+    <string name="contact_picker_unavailable">انتخابگر مخاطب در دسترس نیست</string>
+    <string name="contact_phone_unavailable">شمارهٔ انتخاب‌شده قابل خواندن نیست</string>
+    <string name="quick_replies">پاسخ‌های آماده</string>
+    <string name="delete_quick_reply">حذف پاسخ %1$s</string>
+    <string name="new_quick_reply">پاسخ جدید</string>
+    <string name="save_quick_reply">ذخیرهٔ پاسخ</string>
+    <string name="quick_replies_unavailable">دسترسی به پاسخ‌های ذخیره‌شده ممکن نیست</string>
+</resources>

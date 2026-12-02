@@ -1,0 +1,5 @@
+<resources>
+    <string name="failed_messages">ارسال‌های ناموفق</string>
+    <string name="failed_messages_empty">پیام ارسال‌نشده‌ای با خطا وجود ندارد.</string>
+    <string name="failed_messages_error">بارگیری پیام‌های ناموفق ممکن نشد.</string>
+</resources>

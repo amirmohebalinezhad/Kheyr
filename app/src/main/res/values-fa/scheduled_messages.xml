@@ -1,0 +1,36 @@
+<resources>
+    <string name="schedule_alert_channel">مشکلات پیام‌های زمان‌بندی‌شده</string>
+    <string name="schedule_alert_title">بررسی پیام‌های زمان‌بندی‌شده</string>
+    <string name="schedule_alert_body">برای بررسی وضعیت ارسال، فهرست پیام‌های زمان‌بندی‌شده را باز کنید.</string>
+    <string name="schedule_failed_in_history">ارسال ناموفق بود. پیام را در گفتگوی مربوط به آن بررسی کنید.</string>
+    <string name="schedule_queue_empty">هیچ پیام زمان‌بندی‌شده‌ای باقی نمانده است.</string>
+    <string name="undo_send_title">فرصت ۵ ثانیه‌ای لغو ارسال</string>
+    <string name="undo_send_explanation">پس از زدن ارسال در گفتگو، پیامک با ۵ ثانیه مکث ارسال می‌شود. در پس‌زمینه ممکن است اندروید آن را دیرتر بفرستد.</string>
+    <string name="undo_send_pending">در انتظار ارسال به %1$s</string>
+    <string name="undo_send_dispatching">در حال ارسال به %1$s…</string>
+    <string name="undo_send_attention">ارسال به %1$s ممکن نشد. سیم‌کارت و مجوز پیامک را بررسی کنید.</string>
+    <string name="undo_send_unconfirmed">وضعیت ارسال به %1$s مشخص نیست. گفتگو را بررسی کنید.</string>
+    <string name="undo_send_restore">بازگرداندن پیش‌نویس</string>
+    <string name="undo_send_too_late">مهلت لغو پایان یافت. وضعیت پیام را بررسی کنید.</string>
+    <string name="undo_send_error">به‌روزرسانی پیامک در انتظار ارسال ممکن نشد. پیش‌نویس و صف ارسال را بررسی کنید.</string>
+    <string name="schedule_sms">ارسال زمان‌دار</string>
+    <string name="scheduled_messages">پیام‌های زمان‌دار</string>
+    <string name="scheduled_text">متن پیام</string>
+    <string name="schedule_after">پس از چند ساعت</string>
+    <string name="schedule_at">تاریخ و ساعت</string>
+    <string name="schedule_hours">تعداد ساعت از اکنون</string>
+    <string name="schedule_inexact">بدون دسترسی به هشدارهای دقیق، اندروید ممکن است پیام را دیرتر از زمان انتخابی بفرستد.</string>
+    <string name="schedule_allow_exact">اجازهٔ زمان‌بندی دقیق</string>
+    <string name="schedule_error">تغییر زمان‌بندی ممکن نشد. آن را دوباره باز کنید و تلاش کنید.</string>
+    <string name="schedule_save">ذخیرهٔ زمان‌بندی</string>
+    <string name="schedule_saved">پیام زمان‌بندی شد</string>
+    <string name="schedule_count">پیام‌های زمان‌دار (%1$d)</string>
+    <string name="schedule_attention">سیم‌کارت انتخابی، مجوز پیامک و برنامهٔ پیش‌فرض پیامک را بررسی کنید و دوباره تلاش کنید.</string>
+    <string name="schedule_unconfirmed">وضعیت ارسال نامشخص است. پیش از ارسال مجدد، گفتگو را بررسی کنید.</string>
+    <string name="schedule_dispatching">در حال ارسال…</string>
+    <string name="schedule_edit">ویرایش متن یا زمان</string>
+    <string name="schedule_send_now">همین حالا بفرست</string>
+    <string name="schedule_send_error">ارسال پیام ممکن نشد. صف و گفتگو را بررسی کنید.</string>
+    <string name="schedule_remove">حذف</string>
+    <string name="schedule_role_required">برای ارسال زمان‌دار، خیر را برنامهٔ پیش‌فرض پیامک کنید.</string>
+</resources>

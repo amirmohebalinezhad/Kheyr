@@ -1,0 +1,9 @@
+<resources>
+    <string name="snooze_conversation">Mute for a while</string>
+    <string name="snooze_ends">Temporarily muted until %1$s</string>
+    <string name="snooze_hour">For one hour</string>
+    <string name="snooze_morning">Until tomorrow at 8 AM</string>
+    <string name="snooze_end_now">End temporary mute</string>
+    <string name="snooze_saved">Temporary mute applied</string>
+    <string name="snooze_removed">Temporary mute ended</string>
+</resources>

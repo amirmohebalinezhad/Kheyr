@@ -10,7 +10,7 @@ import java.util.Locale
 object JalaliDateFormatter {
     private val zone: ZoneId get() = ZoneId.systemDefault()
 
-    private val monthNames = listOf(
+    internal val monthNames = listOf(
         "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور",
         "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند",
     )

@@ -1,0 +1,5 @@
+<resources>
+    <string name="composer_error_empty">Write a message before sending.</string>
+    <string name="composer_error_sim">Choose a SIM next to the message field to send this SMS.</string>
+    <string name="composer_error_send">Couldn’t send the message. Check your mobile signal and SIM, then try again.</string>
+</resources>

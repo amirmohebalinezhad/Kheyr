@@ -1,0 +1,9 @@
+<resources>
+    <string name="save_cloud_export">Save account data as JSON</string>
+    <string name="sign_in_for_export">Sign in to export account data</string>
+    <string name="cloud_export_saved">Account data saved</string>
+    <string name="cloud_export_fetch_failed">Couldn’t download the export. Check your connection and sign-in.</string>
+    <string name="cloud_export_write_failed">Couldn’t finish saving the export to the selected file.</string>
+    <string name="cloud_export_in_progress">An account export is in progress.</string>
+    <string name="cloud_export_unavailable">The account export service is unavailable.</string>
+</resources>

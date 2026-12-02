@@ -17,6 +17,8 @@ data class SmsThread(
     val isArchived: Boolean = false,
     val simSlot: Int? = null,
     val contactPhotoUri: Uri? = null,
+    val isSavedContact: Boolean? = null,
+    val lastRelevantIncoming: Boolean = false,
 )
 
 data class SmsMessage(
@@ -30,6 +32,8 @@ data class SmsMessage(
     val simSlot: Int? = null,
     val telephonyId: Long? = null,
     val isSpam: Boolean = false,
+    val categoryId: String? = null,
+    val read: Boolean = true,
 )
 
 enum class MessageDirection { Incoming, Outgoing }

@@ -1,0 +1,9 @@
+<resources>
+    <string name="snooze_conversation">بی‌صدا کردن موقت</string>
+    <string name="snooze_ends">بی‌صدا تا %1$s</string>
+    <string name="snooze_hour">به‌مدت یک ساعت</string>
+    <string name="snooze_morning">تا ساعت ۸ صبح فردا</string>
+    <string name="snooze_end_now">پایان بی‌صدایی موقت</string>
+    <string name="snooze_saved">اعلان‌های گفتگو موقتاً بی‌صدا شدند</string>
+    <string name="snooze_removed">بی‌صدایی موقت پایان یافت</string>
+</resources>

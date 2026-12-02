@@ -23,15 +23,34 @@ import net.sqlcipher.database.SupportFactory
         CategoryEntity::class,
         SenderCategoryEntity::class,
     ],
-    version = 4,
+    version = 7,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun smsDao(): SmsDao
+    abstract fun bookmarkDao(): BookmarkDao
+    abstract fun senderLabelDao(): SenderLabelDao
     abstract fun syncQueueDao(): SyncQueueDao
 
     companion object {
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE messages ADD COLUMN receiptEvidence TEXT")
+                db.execSQL("ALTER TABLE thread_state ADD COLUMN manuallyMarkedSpam INTEGER")
+            }
+        }
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_messages_read_direction_threadId ON messages(`read`, direction, threadId)")
+            }
+        }
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE messages ADD COLUMN bookmarkedAt INTEGER")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_messages_bookmarkedAt ON messages(bookmarkedAt)")
+            }
+        }
         @Volatile private var instance: AppDatabase? = null
 
         /**
@@ -145,7 +164,7 @@ abstract class AppDatabase : RoomDatabase() {
             // wiping the user's encrypted SMS store.
             return Room.databaseBuilder(context, AppDatabase::class.java, EncryptedDatabasePolicy.databaseFileName)
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .build()
         }
 

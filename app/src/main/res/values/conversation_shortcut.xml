@@ -1,0 +1,5 @@
+<resources>
+    <string name="shortcut_pin_thread">Add conversation to home screen</string>
+    <string name="shortcut_pin_unavailable">The launcher could not add this shortcut.</string>
+    <string name="shortcut_thread_missing">This shortcut’s conversation is no longer available.</string>
+</resources>

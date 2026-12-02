@@ -1,0 +1,8 @@
+<resources>
+    <string name="otp_widget_name">Latest verification code</string>
+    <string name="otp_widget_description">Show the latest SMS verification code and tap to copy it.</string>
+    <string name="otp_widget_empty">No code yet</string>
+    <string name="otp_widget_copy">Tap to copy</string>
+    <string name="otp_widget_copy_named">Copy code %1$s</string>
+    <string name="otp_widget_sample">012345</string>
+</resources>

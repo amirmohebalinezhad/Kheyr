@@ -1,0 +1,9 @@
+<resources>
+    <string name="conversation_search_action">جست‌وجو در گفتگو</string>
+    <string name="conversation_call_action">تماس با مخاطب گفتگو</string>
+    <string name="conversation_back_action">بازگشت</string>
+    <string name="conversation_actions_menu">گزینه‌های گفتگو</string>
+    <string name="search_match_position">%1$d از %2$d</string>
+    <string name="search_previous_match">نتیجهٔ قبلی</string>
+    <string name="search_next_match">نتیجهٔ بعدی</string>
+</resources>

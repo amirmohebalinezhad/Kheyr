@@ -1,7 +1,10 @@
 package com.kheyr.sms.ui
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.provider.CalendarContract
+import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,9 +41,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kheyr.sms.R
 import com.kheyr.sms.data.MessageDirection
 import com.kheyr.sms.data.MessageStatus
 import com.kheyr.sms.util.MessageCopyableSegmentDetector
+import com.kheyr.sms.util.CopyableSegmentKind
+import com.kheyr.sms.util.copySensitiveText
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -48,23 +55,79 @@ fun MessageBubbleContent(
     highlight: String?,
     onRetry: () -> Unit,
     emojiStyle: Boolean,
+    selecting: Boolean,
+    onSelect: () -> Unit,
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var showCopyMenu by remember { mutableStateOf(false) }
+    var showTextSelection by remember(row.id, row.body) { mutableStateOf(false) }
+    var showDetails by rememberSaveable(row.id) { mutableStateOf(false) }
     val copyableSegments = remember(row.body) { MessageCopyableSegmentDetector.findAll(row.body) }
     val bubbleModifier = Modifier
         .widthIn(max = 300.dp)
-        .combinedClickable(onClick = {}, onLongClick = { showCopyMenu = true })
+        .then(if (selecting) Modifier else Modifier.combinedClickable(onClick = {}, onLongClick = { showCopyMenu = true }))
 
+    if (showDetails) {
+        MessageDetailsDialog(row, onDismiss = { showDetails = false })
+    }
+    if (showTextSelection) MessageTextSelectionDialog(row.body) { showTextSelection = false }
     if (showCopyMenu) {
         MessageCopyMenuDialog(
+            messageId = row.id,
             body = row.body,
             segments = copyableSegments,
-            onDismiss = { showCopyMenu = false },
-            onCopy = { text ->
-                clipboard.setText(AnnotatedString(text))
+            onSelect = {
                 showCopyMenu = false
+                onSelect()
+            },
+            onSelectText = { showCopyMenu = false; showTextSelection = true },
+            onDismiss = { showCopyMenu = false },
+            onDetails = {
+                showCopyMenu = false
+                showDetails = true
+            },
+            onAddToCalendar = {
+                val event = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI).apply {
+                    putExtra(CalendarContract.Events.TITLE, context.getString(R.string.message_event_title, row.address))
+                    putExtra(CalendarContract.Events.DESCRIPTION, row.body)
+                }
+                try {
+                    context.startActivity(event)
+                    showCopyMenu = false
+                } catch (_: ActivityNotFoundException) {
+                    Toast.makeText(context, R.string.no_calendar_app, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onCopy = { text ->
+                if (text == row.body && copyableSegments.any { it.kind == CopyableSegmentKind.Amount }) {
+                    copySensitiveText(context, text, context.getString(R.string.message_amount))
+                } else if (row.copyableCode != null && text == row.body) {
+                    copySensitiveText(context, text)
+                } else {
+                    clipboard.setText(AnnotatedString(text))
+                }
+                showCopyMenu = false
+            },
+            onCopyAmount = { amount ->
+                copySensitiveText(context, amount, context.getString(R.string.message_amount))
+                showCopyMenu = false
+            },
+            onShare = {
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, row.body)
+                }
+                context.startActivity(Intent.createChooser(share, null))
+                showCopyMenu = false
+            },
+            onEmail = { address ->
+                try {
+                    context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", address, null)))
+                    showCopyMenu = false
+                } catch (_: ActivityNotFoundException) {
+                    Toast.makeText(context, R.string.no_email_app, Toast.LENGTH_SHORT).show()
+                }
             },
             onCall = { number ->
                 context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")))
@@ -88,10 +151,11 @@ fun MessageBubbleContent(
         horizontalAlignment = horizontal,
     ) {
         if (emojiStyle) {
+            val scale = LocalMessageTextSize.current / 16f
             Text(
                 row.body,
-                fontSize = 34.sp,
-                lineHeight = 42.sp,
+                fontSize = (34 * scale).sp,
+                lineHeight = (42 * scale).sp,
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodyLarge.copy(
                     color = contentColor,
@@ -102,6 +166,7 @@ fun MessageBubbleContent(
             HighlightedMessageText(
                 text = row.body,
                 highlight = highlight,
+                linksEnabled = !selecting,
                 linkColor = if (outgoing) contentColor else MaterialTheme.colorScheme.primary,
                 highlightColor = if (outgoing) {
                     contentColor.copy(alpha = 0.24f)
@@ -138,9 +203,9 @@ fun MessageBubbleContent(
                 }
             }
         }
-        row.copyableCode?.let { code ->
+        if (!selecting) row.copyableCode?.let { code ->
             Surface(
-                onClick = { clipboard.setText(AnnotatedString(code)) },
+                onClick = { copySensitiveText(context, code) },
                 shape = RoundedCornerShape(9.dp),
                 color = contentColor.copy(alpha = 0.12f),
                 contentColor = contentColor,
@@ -154,7 +219,7 @@ fun MessageBubbleContent(
                 )
             }
         }
-        if (row.showRetry) {
+        if (row.showRetry && !selecting) {
             TextButton(
                 onClick = onRetry,
                 contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),

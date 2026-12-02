@@ -1,0 +1,8 @@
+<resources>
+    <string name="conversation_drafts">پیش‌نویس‌ها</string>
+    <string name="drafts_empty">پیش‌نویسی ذخیره نشده است.</string>
+    <string name="draft_discard">حذف پیش‌نویس</string>
+    <string name="draft_discard_confirm">این پیش‌نویس حذف شود؟</string>
+    <string name="draft_choose_recipient">گیرندهٔ این پیش‌نویس را انتخاب کنید</string>
+    <string name="drafts_retry">تلاش دوباره</string>
+</resources>

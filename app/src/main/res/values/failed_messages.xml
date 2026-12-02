@@ -1,0 +1,5 @@
+<resources>
+    <string name="failed_messages">Failed messages</string>
+    <string name="failed_messages_empty">No outgoing messages have failed.</string>
+    <string name="failed_messages_error">Could not load failed messages.</string>
+</resources>

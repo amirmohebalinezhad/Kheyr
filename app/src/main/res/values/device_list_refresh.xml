@@ -1,0 +1,7 @@
+<resources>
+    <string name="device_list_title">Paired desktops</string>
+    <string name="device_list_refresh">Refresh</string>
+    <string name="device_list_failed">Could not verify paired desktops. Check your connection and refresh.</string>
+    <string name="device_list_signed_out">Sign in to see the desktops paired with your account.</string>
+    <string name="device_list_last_active">Last active %1$s</string>
+</resources>

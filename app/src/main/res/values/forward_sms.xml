@@ -1,0 +1,15 @@
+<resources>
+    <string name="forward_results_channel">Message forwarding</string>
+    <string name="forward_delivered">A message was forwarded to Bale.</string>
+    <string name="forward_submitted">A forwarded SMS was submitted to the carrier. See the outgoing conversation for its delivery status.</string>
+    <string name="forward_problem">Forwarding could not be confirmed. See forwarding settings for details.</string>
+    <string name="forward_private_title">Private message</string>
+    <string name="forward_private_body">Kept on this phone. Open the original conversation.</string>
+    <string name="forward_sms_unavailable">Check the selected SIM, SMS permission and default SMS app.</string>
+    <string name="forward_phone_dest">SMS to %1$s</string>
+    <string name="forward_via_bale">Bale chat</string>
+    <string name="forward_via_sms">SMS</string>
+    <string name="forward_phone">Destination phone number</string>
+    <string name="forward_sms_cost">Uses this SIM and may incur carrier charges. Forwarded SMS includes a Kheyr prefix to prevent forwarding loops.</string>
+    <string name="forward_no_sim">An active SIM is required to save this SMS rule.</string>
+</resources>

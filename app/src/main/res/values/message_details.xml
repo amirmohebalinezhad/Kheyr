@@ -1,0 +1,16 @@
+<resources>
+    <string name="message_details">Message details</string>
+    <string name="detail_time">Date and time</string>
+    <string name="detail_direction">Direction</string>
+    <string name="detail_incoming">Incoming</string>
+    <string name="detail_outgoing">Outgoing</string>
+    <string name="detail_sender">Sender</string>
+    <string name="detail_recipient">Recipient</string>
+    <string name="detail_status">Status</string>
+    <string name="detail_received">Received</string>
+    <string name="detail_sending">Sending</string>
+    <string name="detail_sent">Sent</string>
+    <string name="detail_delivered">Delivered</string>
+    <string name="detail_failed">Failed to send</string>
+    <string name="detail_sim">SIM card</string>
+</resources>

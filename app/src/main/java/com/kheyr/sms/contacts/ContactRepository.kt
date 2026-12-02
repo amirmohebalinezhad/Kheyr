@@ -13,13 +13,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-data class DeviceContact(
-    val id: Long,
-    val displayName: String,
-    val phoneNumber: String,
-    val photoUri: Uri? = null,
-)
-
 class ContactRepository(private val context: Context) {
 
     fun invalidateCache() {
@@ -40,14 +33,23 @@ class ContactRepository(private val context: Context) {
                 ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
                 ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
                 ContactsContract.CommonDataKinds.Phone.NUMBER,
+                ContactsContract.Contacts.STARRED,
+                ContactsContract.CommonDataKinds.Phone.TYPE,
+                ContactsContract.CommonDataKinds.Phone.LABEL,
+                ContactsContract.Data.IS_SUPER_PRIMARY,
             ),
             null,
             null,
-            "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC",
+            "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC, ${ContactsContract.Data.IS_SUPER_PRIMARY} DESC, " +
+                "${ContactsContract.Data.IS_PRIMARY} DESC, ${ContactsContract.Data._ID} ASC",
         )?.use { cursor ->
             val idCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.CONTACT_ID)
             val nameCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
             val numberCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER)
+            val starredCol = cursor.getColumnIndexOrThrow(ContactsContract.Contacts.STARRED)
+            val typeCol = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.TYPE)
+            val labelCol = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.LABEL)
+            val defaultCol = cursor.getColumnIndex(ContactsContract.Data.IS_SUPER_PRIMARY)
             while (cursor.moveToNext()) {
                 val number = cursor.getString(numberCol).orEmpty().trim()
                 if (number.isEmpty()) continue
@@ -59,6 +61,10 @@ class ContactRepository(private val context: Context) {
                     displayName = cursor.getString(nameCol).orEmpty().ifBlank { number },
                     phoneNumber = number,
                     photoUri = photoByContactId[contactId],
+                    starred = cursor.getInt(starredCol) != 0,
+                    phoneType = typeCol.takeIf { it >= 0 && !cursor.isNull(it) }?.let(cursor::getInt),
+                    customPhoneLabel = labelCol.takeIf { it >= 0 }?.let(cursor::getString),
+                    defaultNumber = defaultCol >= 0 && cursor.getInt(defaultCol) != 0,
                 )
             }
         }
@@ -74,19 +80,14 @@ class ContactRepository(private val context: Context) {
 
     suspend fun enrichThreads(threads: List<SmsThread>): List<SmsThread> = withContext(Dispatchers.IO) {
         if (!hasContactsPermission() || threads.isEmpty()) return@withContext threads
-        val data = getContactData()
+        val data = try { getContactData() } catch (_: SecurityException) { return@withContext threads }
         threads.map { thread ->
             val profile = lookupProfileInIndex(data.profileIndex, thread.address)
-            if (profile == null && thread.displayName != thread.address && thread.displayName.isNotBlank()) {
-                thread
-            } else {
-                thread.copy(
-                    displayName = profile?.displayName?.takeIf { it.isNotBlank() }
-                        ?: thread.displayName.takeIf { it.isNotBlank() && it != thread.address }
-                        ?: thread.address,
-                    contactPhotoUri = profile?.photoUri ?: thread.contactPhotoUri,
-                )
-            }
+            thread.copy(
+                displayName = profile?.displayName?.takeIf { it.isNotBlank() } ?: thread.displayName.ifBlank { thread.address },
+                contactPhotoUri = profile?.photoUri ?: thread.contactPhotoUri,
+                isSavedContact = if (data.complete) profile != null else null,
+            )
         }
     }
 
@@ -106,13 +107,14 @@ class ContactRepository(private val context: Context) {
     private data class CachedContactData(
         val nameIndex: Map<String, String>,
         val profileIndex: Map<String, ContactProfile>,
+        val complete: Boolean,
     )
 
     private suspend fun getContactData(): CachedContactData {
         ensureContactObserver(context)
         cachedContactDataOrNull()?.let { return it }
         val built = buildContactData()
-        storeContactData(built)
+        if (built.complete) storeContactData(built)
         return built
     }
 
@@ -120,6 +122,7 @@ class ContactRepository(private val context: Context) {
         val nameIndex = mutableMapOf<String, String>()
         val profileIndex = mutableMapOf<String, ContactProfile>()
         val photoByContactId = loadPhotoUriByContactId()
+        var complete = false
         context.contentResolver.query(
             ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
             arrayOf(
@@ -135,10 +138,9 @@ class ContactRepository(private val context: Context) {
             val nameCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
             val numberCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER)
             while (cursor.moveToNext()) {
-                val name = cursor.getString(nameCol).orEmpty()
-                if (name.isBlank()) continue
                 val number = cursor.getString(numberCol).orEmpty().trim()
                 if (number.isEmpty()) continue
+                val name = cursor.getString(nameCol).orEmpty().ifBlank { number }
                 val contactId = cursor.getLong(idCol)
                 val profile = ContactProfile(
                     displayName = name,
@@ -153,8 +155,9 @@ class ContactRepository(private val context: Context) {
                     profileIndex.putIfAbsent(key, profile)
                 }
             }
+            complete = true
         }
-        return CachedContactData(nameIndex, profileIndex)
+        return CachedContactData(nameIndex, profileIndex, complete)
     }
 
     private fun loadPhotoUriByContactId(): Map<Long, Uri> {
