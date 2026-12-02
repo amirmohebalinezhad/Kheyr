@@ -9,4 +9,28 @@
     <string name="notification_code_clip_label">Verification code</string>
     <string name="thread_deleted">Chat deleted</string>
     <string name="undo">Undo</string>
+    <string name="share_message">Share message</string>
+    <string name="copy_value">Copy</string>
+    <string name="message_amount">Amount</string>
+    <string name="copy_message_amount">Copy amount</string>
+    <string name="hide_sms_lock_screen">Hide SMS alerts on the lock screen</string>
+    <string name="hide_sms_lock_screen_summary">Show message notifications only after unlocking. When off, Android controls lock screen visibility.</string>
+    <string name="hidden_sms_title">New message</string>
+    <string name="hidden_sms_body">Open Kheyr to read it</string>
+    <string name="select_message_texts">Select messages</string>
+    <string name="clear_selected_messages">Clear selection</string>
+    <string name="selected_message_clip">Selected messages</string>
+    <plurals name="selected_message_count">
+        <item quantity="one">%d message selected</item>
+        <item quantity="other">%d messages selected</item>
+    </plurals>
+    <string name="compose_email">Compose email</string>
+    <string name="email_address">Email address</string>
+    <string name="no_email_app">No email app is available</string>
+    <string name="add_message_to_calendar">Add to calendar</string>
+    <string name="message_event_title">Follow up with %1$s</string>
+    <string name="no_calendar_app">No calendar app is available</string>
+    <string name="add_sender_to_contacts">Add to contacts</string>
+    <string name="contact_editor_unavailable">No contact editor is available</string>
+    <string name="recent_recipients">Recent recipients</string>
 </resources>

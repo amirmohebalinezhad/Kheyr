@@ -1,0 +1,3 @@
+<resources>
+    <string name="sender_read_only">This sender uses a one-way address and cannot receive SMS replies.</string>
+</resources>

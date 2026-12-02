@@ -1,0 +1,10 @@
+<resources>
+    <string name="saved_messages">پیام‌های ذخیره‌شده</string>
+    <string name="saved_message_add">ذخیرهٔ پیام</string>
+    <string name="saved_message_remove">برداشتن از پیام‌های ذخیره‌شده</string>
+    <string name="saved_message_added">پیام ذخیره شد</string>
+    <string name="saved_message_removed">پیام از فهرست ذخیره‌شده‌ها برداشته شد</string>
+    <string name="saved_messages_empty">برای ذخیرهٔ یک پیام، آن را در گفتگو لمس کنید و نگه دارید.</string>
+    <string name="saved_message_no_longer_exists">این پیام حذف شده است.</string>
+    <string name="saved_message_storage_error">دسترسی به پیام‌های ذخیره‌شده ممکن نشد.</string>
+</resources>

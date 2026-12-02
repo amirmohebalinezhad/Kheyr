@@ -1,0 +1,6 @@
+<resources>
+    <string name="mute_promotions">بی‌صدا کردن پیام‌های تبلیغاتی</string>
+    <string name="unmute_promotions">بازگرداندن صدای اعلان تبلیغات</string>
+    <string name="promotions_now_silent">پیام‌های تبلیغاتی این فرستنده بی‌صدا می‌رسند</string>
+    <string name="promotions_sound_restored">اعلان تبلیغات این فرستنده طبق تنظیمات معمول خواهد بود</string>
+</resources>

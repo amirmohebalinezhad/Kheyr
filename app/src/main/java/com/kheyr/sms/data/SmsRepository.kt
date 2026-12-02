@@ -8,8 +8,20 @@ import android.net.Uri
 import android.provider.Telephony
 import android.util.Log
 import com.kheyr.sms.preferences.AppPreferences
+import com.kheyr.sms.search.HistoryPage
+import com.kheyr.sms.search.searchHistoryPage
 import com.kheyr.sms.sync.RoomSyncQueueStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.time.Instant
@@ -43,9 +55,22 @@ class SmsRepository(
         smsDao.inboxThreads().map { it.toModel() }
     }
 
-    suspend fun syncTelephonyMessages() = withContext(Dispatchers.IO) {
-        syncNewTelephonyMessages()
-        refreshRecentOutgoingMessages()
+    suspend fun loadLocalThread(id: Long): SmsThread? = withContext(Dispatchers.IO) {
+        smsDao.threadWithLatest(id)?.toModel()
+    }
+
+    suspend fun draftRecipients(ids: List<Long>): Map<Long, SmsThreadEntity> = withContext(Dispatchers.IO) {
+        ids.chunked(800).flatMap(smsDao::draftRecipients).associateBy { it.id }
+    }
+
+    suspend fun syncTelephonyMessages(): DeviceInboxRefreshResult = withContext(Dispatchers.IO) {
+        try {
+            syncNewTelephonyMessages()
+            refreshRecentOutgoingMessages()
+            DeviceInboxRefreshResult.Updated
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: SecurityException) { DeviceInboxRefreshResult.PermissionRequired }
+        catch (_: Exception) { DeviceInboxRefreshResult.Unavailable }
     }
 
     /**
@@ -63,6 +88,21 @@ class SmsRepository(
 
     suspend fun loadSpamThreads(): List<SmsThread> = withContext(Dispatchers.IO) { smsDao.spamThreads().map { it.toModel() } }
 
+    fun spamFolderSummary() = flow {
+        emitAll(smsDao.spamFolderSummary(Instant.now().minus(7, ChronoUnit.DAYS)))
+    }.flowOn(Dispatchers.IO)
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun spamCleanupPreview(days: Int): kotlinx.coroutines.flow.Flow<SpamCleanupPreview> {
+        if (days <= 0) return flowOf(SpamCleanupPreview(0, 0))
+        return flow {
+            while (true) {
+                emit(Instant.now().minus(days.toLong(), ChronoUnit.DAYS))
+                delay(60_000L)
+            }
+        }.flatMapLatest { cutoff -> smsDao.observeSpamCleanup(cutoff) }.flowOn(Dispatchers.IO)
+    }
+
     suspend fun loadArchivedThreads(): List<SmsThread> = withContext(Dispatchers.IO) { smsDao.archivedThreads().map { it.toModel() } }
 
     fun insertIncomingSms(
@@ -75,6 +115,7 @@ class SmsRepository(
         simSlot: Int? = null,
         categoryId: String? = null,
         spamScore: Int = 0,
+        receiptEvidence: String? = null,
     ): Long {
         val message = SmsMessageEntity(
             telephonyId = telephonyId,
@@ -88,8 +129,10 @@ class SmsRepository(
             simSlot = simSlot,
             categoryId = categoryId,
             spamScore = spamScore,
+            receiptEvidence = receiptEvidence,
         )
         val id = smsDao.insertIncomingSms(message)
+        if (id <= 0) return telephonyId?.let { smsDao.messageByTelephonyId(it)?.id } ?: id
         enqueueMessageChange(message.copy(id = id))
         return id
     }
@@ -119,26 +162,28 @@ class SmsRepository(
 
     suspend fun updatePinned(threadId: Long, pinned: Boolean, pinnedAt: Instant? = if (pinned) Instant.now() else null) =
         withContext(Dispatchers.IO) {
-            smsDao.updatePinned(threadId, pinned, pinnedAt)
-            enqueueForSync { store ->
-                store.enqueueThreadState(
-                    threadId,
-                    "pin",
-                    JSONObject()
-                        .put("is_pinned", pinned)
-                        // decode() reads this back with optString/takeIf, so "absent" is the empty string.
-                        .put("pinned_at", pinnedAt?.toString().orEmpty()),
-                )
-            }
+            smsDao.changePinAndQueue(threadId, pinned, pinnedAt, syncEnabled())
         }
+
+    suspend fun savePinOrder(draft: List<Long>): Boolean = withContext(Dispatchers.IO) {
+        smsDao.savePinOrder(draft, Instant.now(), syncEnabled())
+    }
 
     suspend fun updateArchived(threadId: Long, archived: Boolean) =
         withContext(Dispatchers.IO) {
             smsDao.updateArchived(threadId, archived)
-            enqueueForSync { store ->
-                store.enqueueThreadState(threadId, "archive", JSONObject().put("is_archived", archived))
-            }
+            enqueueArchiveChange(threadId, archived)
         }
+
+    suspend fun swipeArchive(threadId: Long, wasArchived: Boolean): Boolean = withContext(Dispatchers.IO) {
+        val changed = smsDao.changeArchivedIfCurrent(threadId, wasArchived, !wasArchived) == 1
+        if (changed) enqueueArchiveChange(threadId, !wasArchived)
+        changed
+    }
+
+    private fun enqueueArchiveChange(threadId: Long, archived: Boolean) = enqueueForSync { store ->
+        store.enqueueThreadState(threadId, "archive", JSONObject().put("is_archived", archived))
+    }
 
     suspend fun updateSpam(threadId: Long, spam: Boolean) =
         withContext(Dispatchers.IO) {
@@ -180,8 +225,8 @@ class SmsRepository(
             }
         }
 
-    suspend fun markThreadRead(threadId: Long): Unit =
-        withContext(Dispatchers.IO) {
+    suspend fun markThreadRead(threadId: Long): Unit = withContext(Dispatchers.IO) {
+        readStatusLock.withLock {
             smsDao.markThreadRead(threadId)
             val values = ContentValues().apply { put(Telephony.Sms.READ, 1) }
             try {
@@ -197,6 +242,43 @@ class SmsRepository(
                 Log.w(TAG, "Unable to mark the thread read in the SMS provider", e)
             }
         }
+    }
+
+    suspend fun markThreadUnread(threadId: Long): Boolean = withContext(Dispatchers.IO) {
+        readStatusLock.withLock {
+            val target = smsDao.markThreadUnread(threadId) ?: return@withLock false
+            target.telephonyId?.let { providerId ->
+                try {
+                    context.contentResolver.update(ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, providerId),
+                        ContentValues().apply { put(Telephony.Sms.READ, 0) },
+                        "${Telephony.Sms.THREAD_ID} = ? AND ${Telephony.Sms.TYPE} = ?",
+                        arrayOf(threadId.toString(), Telephony.Sms.MESSAGE_TYPE_INBOX.toString()))
+                } catch (_: SecurityException) {
+                    Log.w(TAG, "Unable to mark the message unread in the SMS provider")
+                } catch (_: IllegalArgumentException) {
+                    Log.w(TAG, "The original SMS provider row is unavailable")
+                }
+            }
+            true
+        }
+    }
+
+    suspend fun markReadThrough(threadId: Long, at: Long, lastId: Long) = withContext(Dispatchers.IO) {
+        readStatusLock.withLock {
+            val providers = smsDao.markReadThrough(threadId, Instant.ofEpochMilli(at), lastId)
+            val values = ContentValues().apply { put(Telephony.Sms.READ, 1) }
+            try {
+                for (ids in providers.chunked(500)) {
+                    val placeholders = ids.joinToString(",") { "?" }
+                    context.contentResolver.update(Telephony.Sms.CONTENT_URI, values,
+                        "${Telephony.Sms.THREAD_ID} = ? AND ${Telephony.Sms.TYPE} = ${Telephony.Sms.MESSAGE_TYPE_INBOX} AND ${Telephony.Sms._ID} IN ($placeholders)",
+                        (listOf(threadId) + ids).map(Long::toString).toTypedArray())
+                }
+            } catch (_: SecurityException) {
+                Log.w(TAG, "Unable to update notification read state in the SMS provider")
+            }
+        }
+    }
 
     fun updateSendStatus(messageId: Long, status: MessageStatus) {
         smsDao.updateSendStatus(messageId, status)
@@ -205,36 +287,30 @@ class SmsRepository(
 
     private fun syncNewTelephonyMessages() {
         val lastSyncedId = smsDao.latestSyncedTelephonyId()
-        syncTelephonyMessages(newerThanId = lastSyncedId)
+        syncTelephonyMessages(newerThanId = lastSyncedId, requireProvider = true)
         // Also check for any missing messages in a recent window to handle out-of-order inserts/backups.
         if (lastSyncedId > 0) {
             val windowStart = (lastSyncedId - SYNC_ID_GAP_WINDOW).coerceAtLeast(0)
             val locallyPresent = smsDao.syncedTelephonyIdsInRange(windowStart, lastSyncedId).toSet()
             val missing = findMissingTelephonyIds(windowStart, lastSyncedId, locallyPresent)
             if (missing.isNotEmpty()) {
-                syncTelephonyMessages(telephonyIds = missing)
+                syncTelephonyMessages(telephonyIds = missing, requireProvider = true)
             }
         }
     }
 
     private fun findMissingTelephonyIds(start: Long, end: Long, locallyPresent: Set<Long>): List<Long> {
         val projection = arrayOf(Telephony.Sms._ID)
-        val cursor = try {
-            context.contentResolver.query(
-                Telephony.Sms.CONTENT_URI,
-                projection,
-                "${Telephony.Sms._ID} >= ? AND ${Telephony.Sms._ID} <= ?",
-                arrayOf(start.toString(), end.toString()),
-                null,
-            )
-        } catch (_: SecurityException) {
-            // Same withdrawal of READ_SMS that syncTelephonyMessages guards against: this backfill
-            // runs a few lines later and must not throw out of the sync (B-22).
-            return emptyList()
-        }
+        val cursor = checkNotNull(context.contentResolver.query(
+            Telephony.Sms.CONTENT_URI,
+            projection,
+            "${Telephony.Sms._ID} >= ? AND ${Telephony.Sms._ID} <= ?",
+            arrayOf(start.toString(), end.toString()),
+            null,
+        ))
         // Rows the user deleted must not come back even when the provider still holds them (B-13).
         val tombstoned = deletedTelephonyIds()
-        return cursor?.use { cursor ->
+        return cursor.use { cursor ->
             val idCol = cursor.getColumnIndexOrThrow(Telephony.Sms._ID)
             buildList {
                 while (cursor.moveToNext()) {
@@ -242,16 +318,16 @@ class SmsRepository(
                     if (id !in locallyPresent && id !in tombstoned) add(id)
                 }
             }
-        }.orEmpty()
+        }
     }
 
     private fun refreshRecentOutgoingMessages() {
         smsDao.recentOutgoingTelephonyIds(RECENT_OUTGOING_REFRESH_LIMIT)
             .chunked(RECENT_OUTGOING_REFRESH_BATCH_SIZE)
-            .forEach { ids -> syncTelephonyMessages(telephonyIds = ids) }
+            .forEach { ids -> syncTelephonyMessages(telephonyIds = ids, requireProvider = true) }
     }
 
-    private fun syncTelephonyMessages(newerThanId: Long? = null, telephonyIds: List<Long>? = null) {
+    private fun syncTelephonyMessages(newerThanId: Long? = null, telephonyIds: List<Long>? = null, requireProvider: Boolean = false) {
         val selection: String
         val selectionArgs: Array<String>
         when {
@@ -289,11 +365,13 @@ class SmsRepository(
                 selectionArgs,
                 "${Telephony.Sms._ID} ASC",
             )
-        } catch (_: SecurityException) {
+        } catch (e: SecurityException) {
             // READ_SMS can be withdrawn when the app is no longer the default SMS handler. Keep the
             // already-synced local data instead of crashing the caller.
+            if (requireProvider) throw e
             return
         }
+        if (requireProvider) checkNotNull(cursor)
         cursor?.use { cursor ->
             val id = cursor.getColumnIndexOrThrow(Telephony.Sms._ID)
             val thread = cursor.getColumnIndexOrThrow(Telephony.Sms.THREAD_ID)
@@ -371,15 +449,39 @@ class SmsRepository(
                 Log.w(TAG, "Unable to delete thread from the SMS provider", e)
             }
             recordDeletedTelephonyIds(telephonyIds)
+            com.kheyr.sms.telephony.SmsPartProgress.forget(context, telephonyIds)
         }
 
     /** Deletes from Room and from the system SMS store. See [deleteLocalMessagesByIds] for the split halves. */
+    suspend fun captureMessageIds(threads: Set<Long>): List<MessageIdentifier> = withContext(Dispatchers.IO) {
+        threads.chunked(500).flatMap(smsDao::messageIdsInThreads)
+    }
+
     suspend fun deleteMessagesByIds(ids: List<Long>) = withContext(Dispatchers.IO) {
         if (ids.isEmpty()) return@withContext
         val deleted = smsDao.messagesByIds(ids)
         smsDao.deleteMessagesByIds(ids)
-        enqueueDeletes(deleted)
-        deleteFromTelephony(deleted.mapNotNull { it.telephonyId })
+        finishMessageDeletion(deleted)
+    }
+
+    suspend fun deleteSelectedConversationMessages(threadId: Long, ids: Set<Long>): Boolean = withContext(Dispatchers.IO) {
+        val deleted = smsDao.deleteConfirmedMessages(threadId, ids.toList())
+        if (deleted.isEmpty()) return@withContext false
+        try {
+            finishMessageDeletion(deleted)
+        } finally {
+            SmsRefreshEvents.notifyThreadChanged(threadId)
+            com.kheyr.sms.widget.OtpWidgetProvider.onMessagesDeleted(context)
+        }
+        true
+    }
+
+    private fun finishMessageDeletion(deleted: List<SmsMessageEntity>) {
+        try {
+            deleteFromTelephony(deleted.mapNotNull { it.telephonyId })
+        } finally {
+            enqueueDeletes(deleted)
+        }
     }
 
     /**
@@ -409,13 +511,29 @@ class SmsRepository(
      * setting (B-18). Returns the number of messages deleted; 0 when [retentionDays] is 0 or less,
      * which the settings slider uses to mean "never".
      */
-    suspend fun deleteSpamOlderThan(retentionDays: Int): Int = withContext(Dispatchers.IO) {
+    suspend fun deleteSpamOlderThan(retentionDays: Int, stillEnabled: () -> Boolean = { true }): Int = withContext(Dispatchers.IO) {
         if (retentionDays <= 0) return@withContext 0
         val cutoff = Instant.now().minus(retentionDays.toLong(), ChronoUnit.DAYS)
-        val ids = smsDao.spamMessageIdsOlderThan(cutoff)
-        if (ids.isEmpty()) return@withContext 0
-        deleteMessagesByIds(ids)
-        ids.size
+        val boundary = smsDao.latestMessageId() ?: return@withContext 0
+        var count = 0
+        try {
+            while (stillEnabled()) {
+                currentCoroutineContext().ensureActive()
+                val batch = smsDao.deleteExpiredSpamBatch(cutoff, boundary, syncEnabled())
+                if (batch.isEmpty()) break
+                count += batch.size
+                deleteFromTelephony(batch.mapNotNull { it.telephonyId })
+                batch.firstOrNull { com.kheyr.sms.receiver.ActiveConversation.isOpen(it.threadId) }?.let {
+                    SmsRefreshEvents.notifyThreadChanged(it.threadId)
+                }
+            }
+        } finally {
+            if (count > 0) {
+                SmsRefreshEvents.notifyThreadsChanged()
+                com.kheyr.sms.widget.OtpWidgetProvider.onMessagesDeleted(context)
+            }
+        }
+        count
     }
 
     private fun telephonyIdsForThread(threadId: Long): List<Long> {
@@ -440,19 +558,22 @@ class SmsRepository(
 
     private fun deleteFromTelephony(telephonyIds: List<Long>) {
         if (telephonyIds.isEmpty()) return
-        val placeholders = telephonyIds.joinToString(",") { "?" }
+        com.kheyr.sms.telephony.SmsPartProgress.forget(context, telephonyIds)
+        // A non-default handler's write may be ignored. Persist tombstones before contacting the
+        // provider so even a failed provider call cannot resurrect locally removed rows.
+        recordDeletedTelephonyIds(telephonyIds)
         try {
-            context.contentResolver.delete(
-                Telephony.Sms.CONTENT_URI,
-                "${Telephony.Sms._ID} IN ($placeholders)",
-                telephonyIds.map(Long::toString).toTypedArray(),
-            )
+            telephonyIds.chunked(500).forEach { batch ->
+                val placeholders = batch.joinToString(",") { "?" }
+                context.contentResolver.delete(
+                    Telephony.Sms.CONTENT_URI,
+                    "${Telephony.Sms._ID} IN ($placeholders)",
+                    batch.map(Long::toString).toTypedArray(),
+                )
+            }
         } catch (e: SecurityException) {
             Log.w(TAG, "Unable to delete messages from the SMS provider", e)
         }
-        // Recorded whether or not the provider honoured the delete: a non-default SMS app's write is
-        // ignored without any error, and the tombstones are what keep the rows deleted (B-13).
-        recordDeletedTelephonyIds(telephonyIds)
     }
 
     private fun deletedTelephonyIds(): Set<Long> = readDeletedTelephonyIds().toSet()
@@ -527,6 +648,8 @@ class SmsRepository(
         }
     }
 
+    suspend fun recentSentAddresses(): List<String> = withContext(Dispatchers.IO) { smsDao.recentSentAddresses() }
+
     suspend fun loadLocalMessages(threadId: Long): List<SmsMessage> = withContext(Dispatchers.IO) {
         smsDao.messagesForThread(threadId).map { it.toModel() }
     }
@@ -534,6 +657,11 @@ class SmsRepository(
     suspend fun searchLocalMessages(query: String): List<SmsMessage> = withContext(Dispatchers.IO) {
         smsDao.searchMessages(query).map { it.toModel() }
     }
+
+    suspend fun searchHistory(threadIds: Set<Long>, query: String, before: Long, bounds: com.kheyr.sms.search.HistoryTimeBounds): HistoryPage =
+        withContext(Dispatchers.IO) {
+            searchHistoryPage(threadIds, query, before) { cursor, limit -> smsDao.historyBatch(cursor, limit, bounds.fromMillis, bounds.untilMillis) }
+        }
 
     suspend fun loadFailedOutgoingMessages(): List<SmsMessage> = withContext(Dispatchers.IO) {
         smsDao.failedOutgoingMessages().map { it.toModel() }
@@ -548,6 +676,7 @@ class SmsRepository(
             Telephony.Sms.DATE,
             Telephony.Sms.TYPE,
             Telephony.Sms.STATUS,
+            Telephony.Sms.READ,
             SUBSCRIPTION_ID,
         )
         val cursor = try {
@@ -571,6 +700,7 @@ class SmsRepository(
             val date = cursor.getColumnIndexOrThrow(Telephony.Sms.DATE)
             val type = cursor.getColumnIndexOrThrow(Telephony.Sms.TYPE)
             val status = cursor.getColumnIndexOrThrow(Telephony.Sms.STATUS)
+            val read = cursor.getColumnIndexOrThrow(Telephony.Sms.READ)
             val subId = cursor.getColumnIndex(SUBSCRIPTION_ID)
             buildList {
                 while (cursor.moveToNext()) {
@@ -584,6 +714,7 @@ class SmsRepository(
                             timestamp = Instant.ofEpochMilli(cursor.getLong(date)),
                             direction = if (smsType == Telephony.Sms.MESSAGE_TYPE_INBOX) MessageDirection.Incoming else MessageDirection.Outgoing,
                             status = messageStatus(smsType, cursor.getInt(status)),
+                            read = cursor.getInt(read) != 0,
                             simSlot = cursor.intOrNull(subId),
                         ),
                     )
@@ -607,9 +738,11 @@ class SmsRepository(
             ?: error("Unable to persist outgoing SMS")
     }
 
-    suspend fun markSending(telephonyId: Long) = withContext(Dispatchers.IO) {
-        updateMessage(telephonyId, Telephony.Sms.MESSAGE_TYPE_OUTBOX, Telephony.Sms.STATUS_PENDING)
-        smsDao.updateSendStatusByTelephonyId(telephonyId, MessageStatus.Sending)
+    suspend fun markSending(telephonyId: Long, subscriptionId: Int? = null) = withContext(Dispatchers.IO) {
+        com.kheyr.sms.telephony.SmsPartProgress.preparing(context, telephonyId)
+        updateMessage(telephonyId, Telephony.Sms.MESSAGE_TYPE_OUTBOX, Telephony.Sms.STATUS_PENDING, subscriptionId)
+        if (subscriptionId == null) smsDao.updateSendStatusByTelephonyId(telephonyId, MessageStatus.Sending)
+        else smsDao.markSendingVia(telephonyId, subscriptionId)
         enqueueMessageChangeByTelephonyId(telephonyId)
     }
 
@@ -635,10 +768,11 @@ class SmsRepository(
         smsDao.messageByTelephonyId(telephonyId)?.threadId?.let { SmsRefreshEvents.notifyThreadChanged(it) }
     }
 
-    private fun updateMessage(messageId: Long, type: Int, status: Int) {
+    private fun updateMessage(messageId: Long, type: Int, status: Int, subscriptionId: Int? = null) {
         val values = ContentValues().apply {
             put(Telephony.Sms.TYPE, type)
             put(Telephony.Sms.STATUS, status)
+            subscriptionId?.let { put(Telephony.Sms.SUBSCRIPTION_ID, it) }
         }
         context.contentResolver.update(messageUri(messageId), values, null, null)
     }
@@ -649,13 +783,9 @@ class SmsRepository(
      */
     suspend fun enqueueInitialBackfill(): Int = withContext(Dispatchers.IO) {
         if (!syncEnabled()) return@withContext 0
-        var queued = 0
-        smsDao.allMessages().forEach { message ->
-            runCatching { syncQueueStore.enqueueMessage(message.toModel(), initialBackfill = true) }
-                .onSuccess { queued++ }
-                .onFailure { Log.w(TAG, "Unable to enqueue backfill message ${message.id}", it) }
-        }
-        queued
+        val messages = smsDao.allMessages().map { it.toModel() }
+        syncQueueStore.enqueueInitialMessages(messages)
+        messages.size
     }
 
     /**
@@ -691,18 +821,7 @@ class SmsRepository(
 
     private fun enqueueDeletes(messages: List<SmsMessageEntity>) {
         if (messages.isEmpty()) return
-        enqueueForSync { store ->
-            val deletedAt = Instant.now().toString()
-            messages.forEach { message ->
-                store.enqueueThreadState(
-                    message.threadId,
-                    "delete",
-                    JSONObject()
-                        .put("message_id", message.id)
-                        .put("deleted_at", deletedAt),
-                )
-            }
-        }
+        enqueueForSync { store -> store.enqueueDeletes(messages, Instant.now()) }
     }
 
     private fun messageStatus(type: Int, status: Int): MessageStatus = when (type) {
@@ -732,6 +851,7 @@ class SmsRepository(
 
         /** Process-wide guard for the tombstone read-modify-write; SmsRepository is constructed per use. */
         private val TOMBSTONE_LOCK = Any()
+        private val readStatusLock = Mutex()
     }
     private fun SmsMessageEntity.toModel() = SmsMessage(
         id = id,
@@ -743,6 +863,8 @@ class SmsRepository(
         status = status,
         simSlot = simSlot,
         telephonyId = telephonyId,
+        categoryId = categoryId,
+        read = read,
     )
 
     private fun ThreadWithLatestMessage.toModel() = SmsThread(
@@ -758,5 +880,6 @@ class SmsRepository(
         isSpam = isSpam,
         isArchived = isArchived,
         simSlot = simSlot,
+        lastRelevantIncoming = lastRelevantIncoming,
     )
 }

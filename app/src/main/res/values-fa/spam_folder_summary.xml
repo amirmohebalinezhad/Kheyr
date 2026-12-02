@@ -1,0 +1,5 @@
+<resources>
+    <string name="spam_folder_summary">پوشهٔ فعلی هرزنامه</string>
+    <string name="review_spam_folder">بررسی پیام‌های پوشهٔ هرزنامه</string>
+    <string name="spam_folder_stats">گفتگوها: %1$d · پیام‌های دریافتی: %2$d · دریافتی در ۷ روز اخیر: %3$d</string>
+</resources>

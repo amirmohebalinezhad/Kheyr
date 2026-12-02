@@ -1,0 +1,4 @@
+<resources>
+    <string name="sim_ask_title">Choose for each new conversation</string>
+    <string name="sim_ask_description">Pick a SIM when the conversation has no active line associated with it.</string>
+</resources>

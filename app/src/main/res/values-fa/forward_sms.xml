@@ -1,0 +1,15 @@
+<resources>
+    <string name="forward_results_channel">ارسال خودکار پیام‌ها</string>
+    <string name="forward_delivered">یک پیام به بله ارسال شد.</string>
+    <string name="forward_submitted">پیامک به اپراتور سپرده شد. وضعیت تحویل در گفتگوی مقصد دیده می‌شود.</string>
+    <string name="forward_problem">ارسال تأیید نشد. جزئیات را در تنظیمات ارسال ببینید.</string>
+    <string name="forward_private_title">پیام خصوصی</string>
+    <string name="forward_private_body">این پیام روی گوشی ماند. گفتگوی اصلی را باز کنید.</string>
+    <string name="forward_sms_unavailable">سیم‌کارت انتخاب‌شده، دسترسی پیامک و برنامهٔ پیش‌فرض را بررسی کنید.</string>
+    <string name="forward_phone_dest">پیامک به %1$s</string>
+    <string name="forward_via_bale">گفتگوی بله</string>
+    <string name="forward_via_sms">پیامک</string>
+    <string name="forward_phone">شمارهٔ تلفن مقصد</string>
+    <string name="forward_sms_cost">پیامک با این سیم‌کارت فرستاده می‌شود و ممکن است هزینه داشته باشد. برای جلوگیری از ارسال زنجیره‌ای، نشان Kheyr به ابتدای پیام افزوده می‌شود.</string>
+    <string name="forward_no_sim">برای ذخیرهٔ این قانون پیامکی به سیم‌کارت فعال نیاز است.</string>
+</resources>

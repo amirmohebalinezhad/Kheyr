@@ -1,0 +1,11 @@
+<resources>
+    <string name="sms_sending_options">ارسال پیامک</string>
+    <string name="confirm_multipart">تأیید ارسال پیامک چندبخشی</string>
+    <string name="confirm_multipart_explanation">پیش از ارسال متنی که بیش از یک بخش پیامک دارد، تأیید بگیر.</string>
+    <string name="multipart_confirm_title">پیامک در %1$d بخش ارسال شود؟</string>
+    <string name="multipart_confirm_body">گیرنده %1$s، از %2$s. اپراتور ممکن است هزینهٔ هر یک از %3$d بخش را جداگانه محاسبه کند.</string>
+    <string name="multipart_confirm_send">ارسال</string>
+    <string name="multipart_return_to_edit">ادامهٔ ویرایش</string>
+    <string name="multipart_changed">پیش‌نویس یا سیم‌کارت تغییر کرد. پیام را بررسی کنید و دوباره ارسال را بزنید.</string>
+    <string name="multipart_unavailable">تعداد بخش‌های پیامک این سیم‌کارت محاسبه نشد. متن پیش‌نویس حفظ شد.</string>
+</resources>

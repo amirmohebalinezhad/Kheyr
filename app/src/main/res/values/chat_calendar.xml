@@ -1,0 +1,5 @@
+<resources>
+    <string name="chat_calendar_title">Calendar for conversation dates</string>
+    <string name="chat_calendar_persian">Persian (Solar Hijri)</string>
+    <string name="chat_calendar_gregorian">Gregorian</string>
+</resources>

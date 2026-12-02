@@ -38,7 +38,7 @@ class AppDatabaseMigration3To4Test {
         createPopulatedV3Store()
 
         val database = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7)
             .allowMainThreadQueries()
             .build()
 
@@ -52,6 +52,8 @@ class AppDatabaseMigration3To4Test {
 
             messages.forEach { message ->
                 assertNull("an existing message has no category yet", message.categoryId)
+                assertNull("preexisting messages start unsaved", message.bookmarkedAt)
+                assertNull("legacy messages have no recorded rule evidence", message.receiptEvidence)
                 assertEquals("and scores zero until it is reclassified", 0, message.spamScore)
             }
 
@@ -86,7 +88,7 @@ class AppDatabaseMigration3To4Test {
         createPopulatedV3Store()
 
         val database = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7)
             .allowMainThreadQueries()
             .build()
 

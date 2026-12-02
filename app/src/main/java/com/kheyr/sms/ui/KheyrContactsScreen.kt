@@ -16,21 +16,38 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kheyr.sms.contacts.DeviceContact
+import com.kheyr.sms.R
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -47,18 +64,41 @@ fun ContactsScreen(
 ) {
     val topInset = KheyrChromeInsets.shellTop()
     val bottomInset = KheyrChromeInsets.bottomNav()
-    val filtered = remember(contacts, searchQuery) {
-        val query = searchQuery.trim()
-        if (query.isBlank()) {
-            contacts
-        } else {
-            contacts.filter { contact ->
-                contact.displayName.contains(query, ignoreCase = true) ||
-                    contact.phoneNumber.contains(query, ignoreCase = true)
-            }
-        }
+    var starredOnly by rememberSaveable { mutableStateOf(false) }
+    val locale = LocalConfiguration.current.locales[0]
+    val sections = remember(contacts, locale, searchQuery, starredOnly) {
+        contactSections(contacts, locale, searchQuery, starredOnly)
     }
-    val sections = remember(filtered) { contactSections(filtered) }
+    val personCount = sections.sumOf { it.contacts.size }
+    var choosingId by rememberSaveable(hasPermission, searchQuery, starredOnly) { mutableStateOf<Long?>(null) }
+    choosingId?.takeIf { hasPermission }?.let { id ->
+        val person = sections.asSequence().flatMap { it.contacts.asSequence() }.firstOrNull { it.primary.id == id }
+        if (person != null) {
+            ContactNumberChooser(person, onDismiss = { choosingId = null }) { line ->
+                choosingId = null
+                onContactClick(line)
+            }
+        } else androidx.compose.runtime.LaunchedEffect(id) { choosingId = null }
+    }
+    val scope = rememberCoroutineScope()
+    var showLetters by rememberSaveable { mutableStateOf(false) }
+    if (showLetters && sections.size > 1 && hasPermission) {
+        AlertDialog(
+            onDismissRequest = { showLetters = false },
+            title = { Text(stringResource(R.string.contact_jump_letter)) },
+            text = {
+                LazyVerticalGrid(GridCells.Adaptive(60.dp), Modifier.heightIn(max = 320.dp)) {
+                    items(sections, key = { it.letter }) { section ->
+                        TextButton(onClick = {
+                            showLetters = false
+                            scope.launch { listState.scrollToItem(section.headerIndex) }
+                        }) { Text(section.letter) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showLetters = false }) { Text(stringResource(android.R.string.cancel)) } },
+        )
+    }
 
     when {
         !hasPermission -> {
@@ -105,18 +145,39 @@ fun ContactsScreen(
                     placeholder = "Search contacts",
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                 )
-                Text(
-                    text = "${filtered.size} ${if (filtered.size == 1) "contact" else "contacts"}",
-                    modifier = Modifier.padding(start = 22.dp, top = 2.dp, bottom = 4.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (filtered.isEmpty()) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    KheyrFilterChip(stringResource(R.string.contacts_filter_all), !starredOnly, { starredOnly = false })
+                    KheyrFilterChip(stringResource(R.string.contacts_filter_starred), starredOnly, { starredOnly = true })
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 22.dp, end = 16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = androidx.compose.ui.res.pluralStringResource(R.plurals.contact_count, personCount, personCount),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (sections.size > 1) TextButton(onClick = { showLetters = true }) {
+                        Text(stringResource(R.string.contact_jump_letter))
+                    }
+                }
+                if (sections.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         KheyrEmptyState(
                             icon = KheyrIcons.Contacts,
-                            title = "No matches",
-                            message = "No contacts match “$searchQuery”.",
+                            title = if (starredOnly && searchQuery.isBlank()) stringResource(R.string.contacts_no_starred) else "No matches",
+                            message = if (starredOnly && searchQuery.isBlank()) {
+                                stringResource(R.string.contacts_starred_hint)
+                            } else {
+                                "No contacts match “$searchQuery”."
+                            },
+                            actionLabel = if (starredOnly) stringResource(R.string.contacts_filter_all) else null,
+                            onAction = if (starredOnly) ({ starredOnly = false }) else null,
                         )
                     }
                 } else {
@@ -129,12 +190,15 @@ fun ContactsScreen(
                             stickyHeader(key = "letter:$letter") {
                                 LetterHeader(letter)
                             }
-                            items(sectionContacts, key = { "${it.id}:${it.phoneNumber}" }) { contact ->
+                            items(sectionContacts, key = { it.primary.id }) { person ->
+                                val contact = person.primary
+                                val count = person.numbers.size
                                 TelegramStyleContactRow(
                                     displayName = contact.displayName,
-                                    phoneNumber = contact.phoneNumber,
+                                    phoneNumber = if (count == 1) contact.phoneNumber else
+                                        androidx.compose.ui.res.pluralStringResource(R.plurals.contact_number_summary, count, person.matchingNumber.phoneNumber, count),
                                     photoUri = contact.photoUri,
-                                    onClick = { onContactClick(contact) },
+                                    onClick = { if (count == 1) onContactClick(contact) else choosingId = contact.id },
                                     modifier = Modifier.animateItem(),
                                 )
                             }
@@ -144,6 +208,31 @@ fun ContactsScreen(
             }
         }
     }
+}
+
+@Composable
+private fun ContactNumberChooser(person: ContactPerson, onDismiss: () -> Unit, onSelect: (DeviceContact) -> Unit) {
+    val resources = LocalContext.current.resources
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.choose_number_for_contact, person.primary.displayName)) },
+        text = {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                items(person.numbers, key = { it.phoneNumber }) { line ->
+                    val type = line.phoneType?.let { android.provider.ContactsContract.CommonDataKinds.Phone.getTypeLabel(resources, it, line.customPhoneLabel) }
+                    TextButton(onClick = { onSelect(line) }, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Text(line.phoneNumber, style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr))
+                            val label = listOfNotNull(type?.toString()?.takeIf(String::isNotBlank),
+                                if (line.defaultNumber) stringResource(R.string.contact_default_number) else null).joinToString(" · ")
+                            if (label.isNotBlank()) Text(label, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
+    )
 }
 
 @Composable
@@ -162,19 +251,10 @@ private fun LetterHeader(letter: String) {
     }
 }
 
-private fun contactSections(contacts: List<DeviceContact>): List<Pair<String, List<DeviceContact>>> {
-    val grouped = LinkedHashMap<String, MutableList<DeviceContact>>()
-    contacts.sortedBy { it.displayName.lowercase() }.forEach { contact ->
-        val first = contact.displayName.trim().firstOrNull()?.uppercaseChar()
-        val key = if (first != null && first.isLetter()) first.toString() else "#"
-        grouped.getOrPut(key) { mutableListOf() }.add(contact)
-    }
-    return grouped.map { (letter, people) -> letter to people }
-}
-
 @Composable
 fun NewMessageScreen(
     contacts: List<DeviceContact>,
+    loadRecentAddresses: (suspend () -> List<String>)?,
     loading: Boolean,
     hasPermission: Boolean,
     query: String,
@@ -185,7 +265,16 @@ fun NewMessageScreen(
 ) {
     val topInset = KheyrChromeInsets.shellTop()
     val bottomInset = KheyrChromeInsets.bottomNav()
-    val model = remember(contacts) { NewMessageViewModel(contacts) }
+    var recent by remember(loadRecentAddresses) { mutableStateOf(emptyList<String>()) }
+    androidx.compose.runtime.LaunchedEffect(loadRecentAddresses) {
+        if (loadRecentAddresses != null) {
+            try { recent = loadRecentAddresses() }
+            catch (_: android.database.sqlite.SQLiteException) { /* Manual and contact entry remain available. */ }
+        }
+    }
+    val model = remember(contacts, recent, hasPermission, loadRecentAddresses) {
+        NewMessageViewModel(if (hasPermission) contacts else emptyList(), if (loadRecentAddresses != null) recent else emptyList())
+    }
     val state = remember(model, query) { model.stateFor(query) }
 
     Column(Modifier.fillMaxSize()) {
@@ -272,8 +361,8 @@ fun NewMessageScreen(
             }
         }
         when {
-            loading && contacts.isEmpty() -> KheyrSkeletonList(modifier = Modifier.padding(top = 8.dp))
-            state.matches.isEmpty() && state.manualAddress == null -> Box(
+            loading && contacts.isEmpty() && state.recent.isEmpty() -> KheyrSkeletonList(modifier = Modifier.padding(top = 8.dp))
+            state.matches.isEmpty() && state.recent.isEmpty() && state.manualAddress == null -> Box(
                 Modifier.weight(1f).fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
@@ -291,6 +380,15 @@ fun NewMessageScreen(
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(top = 6.dp, bottom = bottomInset),
             ) {
+                if (state.recent.isNotEmpty()) {
+                    item(key = "recents-header") { KheyrSectionHeader(stringResource(R.string.recent_recipients)) }
+                    items(state.recent, key = { "recent:${it.address}" }) { recipient ->
+                        TelegramStyleContactRow(
+                            displayName = recipient.displayName, phoneNumber = recipient.address, photoUri = recipient.photoUri,
+                            onClick = { onRecipientSelected(recipient) },
+                        )
+                    }
+                }
                 if (state.matches.isNotEmpty()) {
                     item(key = "contacts-header") {
                         KheyrSectionHeader("Contacts")

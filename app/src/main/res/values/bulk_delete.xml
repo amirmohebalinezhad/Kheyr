@@ -1,0 +1,24 @@
+<resources>
+    <string name="swipe_archive">Archive</string>
+    <string name="swipe_restore">Move to inbox</string>
+    <string name="swipe_archived_feedback">Archived %1$s</string>
+    <string name="swipe_restored_feedback">Moved %1$s to the inbox</string>
+    <string name="swipe_archive_failed">Could not update the conversation’s archive setting</string>
+    <string name="delete_selected_sms">Delete selected messages</string>
+    <plurals name="delete_selected_sms_count">
+        <item quantity="one">Delete %1$d selected message?</item>
+        <item quantity="other">Delete %1$d selected messages?</item>
+    </plurals>
+    <string name="delete_selected_sms_explanation">This permanently removes the selected messages from the conversation and saved messages.</string>
+    <string name="delete_selected_sms_changed">The selection changed. Review the messages and try again.</string>
+    <string name="delete_selected_sms_failed">Could not complete deletion. Review the conversation and try again.</string>
+    <plurals name="bulk_delete_title">
+        <item quantity="one">Delete %1$d conversation?</item>
+        <item quantity="other">Delete %1$d conversations?</item>
+    </plurals>
+    <string name="bulk_delete_failed">Could not complete the request. Check the conversation list and try again.</string>
+    <string name="bulk_delete_changed">The selection changed. Close this dialog and review the conversations again.</string>
+    <string name="bulk_delete_loading">Preparing selected conversations…</string>
+    <string name="bulk_delete_explanation">Their current messages and drafts will be permanently deleted from this phone. To keep them and hide the conversations from your inbox, choose Archive instead.</string>
+    <string name="bulk_delete_forever">Delete permanently</string>
+</resources>

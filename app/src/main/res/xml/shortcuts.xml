@@ -1,0 +1,11 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_message"
+        android:icon="@drawable/ic_kheyr_mark"
+        android:shortcutShortLabel="@string/shortcut_new_message">
+        <intent
+            android:action="com.kheyr.sms.action.NEW_MESSAGE"
+            android:targetPackage="com.kheyr.sms"
+            android:targetClass="com.kheyr.sms.NewMessageShortcutActivity" />
+    </shortcut>
+</shortcuts>

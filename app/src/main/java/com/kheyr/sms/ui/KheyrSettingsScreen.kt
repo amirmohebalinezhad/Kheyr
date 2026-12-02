@@ -26,68 +26,99 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import android.os.Build
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.key
+import androidx.compose.foundation.ScrollState
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import com.kheyr.sms.settings.SettingsTopic
 import com.kheyr.sms.BuildConfig
 import com.kheyr.sms.R
 import com.kheyr.sms.api.ApiConfig
+import com.kheyr.sms.data.SpamFolderSummary
+import kotlinx.coroutines.flow.Flow
+import com.kheyr.sms.preferences.BlockedSenderEntry
 import com.kheyr.sms.settings.NotificationContentMode
 import com.kheyr.sms.settings.NotificationSettings
 import com.kheyr.sms.settings.SettingsCategory
 import com.kheyr.sms.settings.ThemePreference
 import com.kheyr.sms.settings.UnknownSenderNotificationMode
 import com.kheyr.sms.telephony.SimCard
+import com.kheyr.sms.util.ChatCalendar
 import kotlin.math.roundToInt
 
 @Composable
-fun SettingsListScreen(onCategoryClick: (SettingsCategory) -> Unit) {
+internal fun SettingsListScreen(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onCategoryClick: (SettingsCategory, SettingsTopic?) -> Unit,
+) {
     val topInset = KheyrChromeInsets.shellTop()
     val bottomInset = KheyrChromeInsets.bottomNav()
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    val matches = remember(query) { SettingsTopic.search(query, Build.VERSION.SDK_INT >= 33) }
     val sections = listOf(
-        "Notifications" to listOf(SettingsCategory.Notifications, SettingsCategory.UnknownSenders),
-        "Privacy & safety" to listOf(SettingsCategory.SpamProtection, SettingsCategory.PrivacySecurity),
-        "Messaging" to listOf(SettingsCategory.DualSim),
-        "Cloud & sync" to listOf(SettingsCategory.Sync, SettingsCategory.DesktopDevices),
-        "Personalization" to listOf(SettingsCategory.Appearance),
-        "About" to listOf(SettingsCategory.About),
+        context.getString(R.string.settings_title_alerts) to listOf(SettingsCategory.Notifications, SettingsCategory.UnknownSenders),
+        context.getString(R.string.settings_section_safety) to listOf(SettingsCategory.SpamProtection, SettingsCategory.PrivacySecurity),
+        context.getString(R.string.settings_section_messaging) to listOf(SettingsCategory.DualSim, SettingsCategory.BaleForwarding),
+        context.getString(R.string.settings_section_cloud) to listOf(SettingsCategory.Sync, SettingsCategory.DesktopDevices),
+        androidx.compose.ui.res.stringResource(R.string.app_language_personalization) to listOf(SettingsCategory.Appearance),
+        context.getString(R.string.settings_section_about) to listOf(SettingsCategory.About),
     )
 
     LazyColumn(
         contentPadding = PaddingValues(top = topInset + 4.dp, bottom = bottomInset + 12.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        item(key = "settings-hero") {
-            KheyrCard(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.07f),
-                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    KheyrIconTile(icon = KheyrIcons.Shield, tint = MaterialTheme.colorScheme.primary, size = 44.dp)
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = "Private by design",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = "Your messages stay on this phone unless you turn on encrypted sync.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+        item(key = "settings-search") {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                label = { Text(context.getString(R.string.settings_search)) },
+                singleLine = true,
+                trailingIcon = if (query.isEmpty()) null else ({
+                    TextButton(onClick = { onQueryChange("") }) { Text(context.getString(R.string.settings_search_clear)) }
+                }),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+        if (query.isNotBlank()) {
+            if (matches.isEmpty()) item {
+                Text(context.getString(R.string.settings_search_empty),
+                    Modifier.padding(20.dp), style = MaterialTheme.typography.bodyMedium)
             }
+            items(matches.size, key = { "match:" + matches[it].name }) { index ->
+                val topic = matches[index]
+                KheyrNavRow(
+                    icon = settingsIcon(topic.category),
+                    title = topic.title(locale),
+                    subtitle = settingsTitle(topic.category),
+                    tint = settingsTint(topic.category),
+                    onClick = { onCategoryClick(topic.category, topic) },
+                )
+            }
+            return@LazyColumn
         }
         sections.forEach { (title, categories) ->
             item(key = "section:$title") {
@@ -102,7 +133,7 @@ fun SettingsListScreen(onCategoryClick: (SettingsCategory) -> Unit) {
                             title = settingsTitle(category),
                             subtitle = settingsCategoryDescription(category),
                             tint = settingsTint(category),
-                            onClick = { onCategoryClick(category) },
+                            onClick = { onCategoryClick(category, null) },
                         )
                     }
                 }
@@ -112,18 +143,45 @@ fun SettingsListScreen(onCategoryClick: (SettingsCategory) -> Unit) {
 }
 
 @Composable
-fun SettingsDetailScreen(
+internal fun SettingsDetailScreen(
     category: SettingsCategory,
+    searchTopic: SettingsTopic?,
+    onOpenStorageThread: (Long) -> Unit,
     notificationSettings: NotificationSettings,
+    resumeSignal: Int,
     themePreference: ThemePreference,
     syncEnabled: Boolean,
+    backupUnmeteredOnly: Boolean,
+    onBackupUnmeteredOnlyChange: (Boolean) -> Unit,
     signedIn: Boolean,
     defaultSub: Int?,
+    askForSendingSim: Boolean,
+    confirmMultipartSms: Boolean,
+    undoSendEnabled: Boolean,
+    onUndoSendChange: (Boolean) -> Unit,
+    onConfirmMultipartChange: (Boolean) -> Unit,
     sims: List<SimCard>,
     directMessagesEnabled: Boolean,
+    screenPrivacy: Boolean,
+    reviewMessageLinks: Boolean,
+    onReviewLinksChange: (Boolean) -> Unit,
+    hideInboxPreviews: Boolean,
+    concealVerificationBubbles: Boolean,
+    onConcealVerificationChange: (Boolean) -> Unit,
+    onHideInboxPreviewsChange: (Boolean) -> Unit,
+    onScreenPrivacyChange: (Boolean) -> Unit,
+    blockedSenders: List<BlockedSenderEntry>,
+    onUnblockSender: (String) -> Unit,
     spamAutoDeleteDays: Int,
+    loadCleanupPreview: (Int) -> Flow<com.kheyr.sms.data.SpamCleanupPreview>,
+    loadSpamSummary: () -> Flow<SpamFolderSummary>,
+    onReviewSpam: () -> Unit,
     onNotificationChange: (NotificationSettings) -> Unit,
     onThemeChange: (ThemePreference) -> Unit,
+    onMessageTextSizeChange: (Int) -> Unit,
+    onCompactInboxChange: (Boolean) -> Unit,
+    chatCalendar: ChatCalendar,
+    onChatCalendarChange: (ChatCalendar) -> Unit,
     onSyncChange: (Boolean) -> Unit,
     onDefaultSimChange: (Int?) -> Unit,
     onDirectMessagesChange: (Boolean) -> Unit,
@@ -133,18 +191,24 @@ fun SettingsDetailScreen(
 ) {
     val topInset = KheyrChromeInsets.shellTop()
     val context = LocalContext.current
+    val scroll = rememberScrollState()
+    val jump: @Composable (SettingsTopic) -> Unit = { topic ->
+        if (searchTopic == topic) key(topic) { SettingsSearchAnchor(scroll, topInset) }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scroll)
             .padding(top = topInset + 4.dp)
             .padding(bottom = 48.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         DetailHeader(category = category)
         when (category) {
+            SettingsCategory.BaleForwarding -> com.kheyr.sms.bale.BaleSettings(sims)
             SettingsCategory.Notifications -> {
+                jump(SettingsTopic.Previews)
                 SettingsGroup("Message previews") {
                     NotificationContentMode.entries.forEach { mode ->
                         KheyrRadioRow(
@@ -155,7 +219,15 @@ fun SettingsDetailScreen(
                         )
                     }
                 }
+                jump(SettingsTopic.Alerts)
                 SettingsGroup("Alerts") {
+                    KheyrSwitchRow(
+                        title = context.getString(R.string.hide_sms_lock_screen),
+                        subtitle = context.getString(R.string.hide_sms_lock_screen_summary),
+                        checked = notificationSettings.hideOnLockScreen,
+                        onCheckedChange = { onNotificationChange(notificationSettings.copy(hideOnLockScreen = it)) },
+                        icon = KheyrIcons.Shield,
+                    )
                     KheyrSwitchRow(
                         title = "Vibrate",
                         subtitle = "Vibrate when a message arrives",
@@ -163,6 +235,13 @@ fun SettingsDetailScreen(
                         onCheckedChange = { onNotificationChange(notificationSettings.copy(vibrate = it)) },
                         icon = KheyrIcons.Bell,
                     )
+                    SystemMessageNotificationRow(resumeSignal)
+                }
+                jump(SettingsTopic.QuietHours)
+                SettingsGroup(context.getString(R.string.quiet_hours_title)) {
+                    QuietHoursSetting(notificationSettings.quietHours) {
+                        onNotificationChange(notificationSettings.copy(quietHours = it))
+                    }
                 }
             }
             SettingsCategory.UnknownSenders -> {
@@ -170,6 +249,7 @@ fun SettingsDetailScreen(
                     icon = KheyrIcons.Help,
                     text = "Choose how Kheyr behaves when a number outside your contacts sends a message.",
                 )
+                jump(SettingsTopic.UnknownSenders)
                 SettingsGroup("Unknown sender alerts") {
                     UnknownSenderNotificationMode.entries.forEach { mode ->
                         KheyrRadioRow(
@@ -182,46 +262,46 @@ fun SettingsDetailScreen(
                 }
             }
             SettingsCategory.SpamProtection -> {
+                val summary = remember(resumeSignal) { loadSpamSummary() }.collectAsState(initial = null).value
+                jump(SettingsTopic.SpamReview)
+                SettingsGroup(context.getString(R.string.spam_folder_summary)) {
+                    KheyrNavRow(
+                        icon = KheyrIcons.Shield,
+                        title = context.getString(R.string.review_spam_folder),
+                        subtitle = summary?.let {
+                            context.getString(R.string.spam_folder_stats, it.conversations, it.received, it.lastSevenDays)
+                        },
+                        onClick = onReviewSpam,
+                    )
+                }
                 InfoNote(
                     icon = KheyrIcons.Shield,
                     text = "Spam rules are downloaded from Kheyr and still protect you offline. Flagged messages move to the Spam folder.",
                 )
-                SettingsGroup("Cleanup") {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("Auto-delete spam", style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                text = if (spamAutoDeleteDays == 0) "Never" else "$spamAutoDeleteDays days",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Slider(
-                            value = spamAutoDeleteDays.toFloat(),
-                            onValueChange = { onSpamAutoDeleteChange(it.roundToInt()) },
-                            valueRange = 0f..30f,
-                            steps = 29,
-                            colors = SliderDefaults.colors(
-                                thumbColor = MaterialTheme.colorScheme.primary,
-                                activeTrackColor = MaterialTheme.colorScheme.primary,
-                                inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            ),
-                        )
-                        Text(
-                            text = "Spam older than this is removed automatically.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                jump(SettingsTopic.SpamRules)
+                SpamRuleUpdateSetting(resumeSignal)
+                jump(SettingsTopic.SpamCleanup)
+                SettingsGroup(context.getString(R.string.spam_cleanup_title)) {
+                    SpamRetentionSetting(spamAutoDeleteDays, loadCleanupPreview, onSpamAutoDeleteChange, resumeSignal)
                 }
             }
             SettingsCategory.DualSim -> {
+                jump(SettingsTopic.SendingOptions)
+                SettingsGroup(context.getString(R.string.sms_sending_options)) {
+                    KheyrSwitchRow(
+                        title = context.getString(R.string.undo_send_title),
+                        subtitle = context.getString(R.string.undo_send_explanation),
+                        checked = undoSendEnabled, onCheckedChange = onUndoSendChange, icon = KheyrIcons.Send,
+                    )
+                    KheyrSwitchRow(
+                        title = context.getString(R.string.confirm_multipart),
+                        subtitle = context.getString(R.string.confirm_multipart_explanation),
+                        checked = confirmMultipartSms,
+                        onCheckedChange = onConfirmMultipartChange,
+                        icon = KheyrIcons.Send,
+                    )
+                }
+                jump(SettingsTopic.SendSim)
                 if (sims.isEmpty()) {
                     InfoNote(
                         icon = KheyrIcons.Sim,
@@ -229,12 +309,21 @@ fun SettingsDetailScreen(
                     )
                 } else {
                     SettingsGroup("Default sending SIM") {
+                        if (sims.size > 1) {
+                            KheyrRadioRow(
+                                title = context.getString(R.string.sim_ask_title),
+                                subtitle = context.getString(R.string.sim_ask_description),
+                                icon = KheyrIcons.Sim,
+                                selected = askForSendingSim,
+                                onClick = { onDefaultSimChange(null) },
+                            )
+                        }
                         sims.forEach { sim ->
                             KheyrRadioRow(
                                 title = "SIM ${sim.slotIndex + 1} · ${sim.displayName}",
-                                subtitle = if (defaultSub == sim.subscriptionId) "Used for new messages" else "Tap to make default",
+                                subtitle = if (!askForSendingSim && defaultSub == sim.subscriptionId) "Used for new messages" else "Tap to make default",
                                 icon = KheyrIcons.Sim,
-                                selected = defaultSub == sim.subscriptionId,
+                                selected = !askForSendingSim && defaultSub == sim.subscriptionId,
                                 onClick = { onDefaultSimChange(sim.subscriptionId) },
                             )
                         }
@@ -242,6 +331,7 @@ fun SettingsDetailScreen(
                 }
             }
             SettingsCategory.Sync -> {
+                jump(SettingsTopic.BackupPolicy)
                 SettingsGroup("Encrypted backup") {
                     KheyrSwitchRow(
                         title = "Enable sync",
@@ -251,13 +341,24 @@ fun SettingsDetailScreen(
                         enabled = signedIn,
                         icon = KheyrIcons.Cloud,
                     )
+                    KheyrSwitchRow(
+                        title = context.getString(R.string.backup_unmetered_only),
+                        subtitle = context.getString(R.string.backup_unmetered_description),
+                        checked = backupUnmeteredOnly,
+                        onCheckedChange = onBackupUnmeteredOnlyChange,
+                        icon = KheyrIcons.Cloud,
+                    )
                 }
+                jump(SettingsTopic.BackupProgress)
                 if (!signedIn) {
                     InfoNote(
                         icon = Icons.Default.Warning,
                         text = "Sign in first — there is nowhere to upload your backup until this phone is linked to an account.",
                         tint = MaterialTheme.colorScheme.error,
                     )
+                } else {
+                    BackupProgress()
+                    ManualBackupButton(syncEnabled, backupUnmeteredOnly)
                 }
                 InfoNote(
                     icon = Icons.Default.Info,
@@ -271,7 +372,44 @@ fun SettingsDetailScreen(
                 )
             }
             SettingsCategory.PrivacySecurity -> {
+                jump(SettingsTopic.Storage)
+                MessageStorageSetting(onOpenStorageThread)
                 SettingsGroup("Conversations") {
+                    jump(SettingsTopic.Blocked)
+                    BlockedSendersSetting(blockedSenders, onUnblockSender)
+                    jump(SettingsTopic.Verification)
+                    KheyrSwitchRow(
+                        title = context.getString(R.string.verification_veil_title),
+                        subtitle = context.getString(R.string.verification_veil_scope),
+                        checked = concealVerificationBubbles,
+                        onCheckedChange = onConcealVerificationChange,
+                        icon = KheyrIcons.Shield,
+                    )
+                    jump(SettingsTopic.ReviewLinks)
+                    KheyrSwitchRow(
+                        title = context.getString(R.string.review_links),
+                        subtitle = context.getString(R.string.review_links_explanation),
+                        checked = reviewMessageLinks,
+                        onCheckedChange = onReviewLinksChange,
+                        icon = KheyrIcons.Shield,
+                    )
+                    jump(SettingsTopic.Screenshots)
+                    KheyrSwitchRow(
+                        title = context.getString(R.string.screen_privacy_title),
+                        subtitle = context.getString(R.string.screen_privacy_description),
+                        checked = screenPrivacy,
+                        onCheckedChange = onScreenPrivacyChange,
+                        icon = Icons.Default.Lock,
+                    )
+                    jump(SettingsTopic.InboxPreviews)
+                    KheyrSwitchRow(
+                        title = context.getString(R.string.inbox_privacy_title),
+                        subtitle = context.getString(R.string.inbox_privacy_description),
+                        checked = hideInboxPreviews,
+                        onCheckedChange = onHideInboxPreviewsChange,
+                        icon = KheyrIcons.Chat,
+                    )
+                    jump(SettingsTopic.DirectMessages)
                     KheyrSwitchRow(
                         title = "Direct messages",
                         subtitle = "Let Kheyr users message you without a phone number",
@@ -280,6 +418,7 @@ fun SettingsDetailScreen(
                         icon = KheyrIcons.Chat,
                     )
                 }
+                jump(SettingsTopic.CloudData)
                 SettingsGroup("Your cloud data") {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -292,12 +431,13 @@ fun SettingsDetailScreen(
                         )
                         OutlinedButton(
                             onClick = onExportCloudData,
+                            enabled = signedIn,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Icon(KheyrIcons.Cloud, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Export cloud data")
+                            Text(context.getString(if (signedIn) R.string.save_cloud_export else R.string.sign_in_for_export))
                         }
                         Button(
                             onClick = onDeleteCloudData,
@@ -316,10 +456,37 @@ fun SettingsDetailScreen(
                 }
             }
             SettingsCategory.Appearance -> {
+                jump(SettingsTopic.Language)
+                if (android.os.Build.VERSION.SDK_INT >= 33) AppLanguageSetting()
+                jump(SettingsTopic.Calendar)
+                SettingsGroup(context.getString(R.string.chat_calendar_title)) {
+                    for (calendar in ChatCalendar.entries) {
+                        val name = if (calendar == ChatCalendar.Persian) R.string.chat_calendar_persian else R.string.chat_calendar_gregorian
+                        KheyrRadioRow(context.getString(name), selected = chatCalendar == calendar, onClick = { onChatCalendarChange(calendar) })
+                    }
+                }
+                jump(SettingsTopic.Density)
+                SettingsGroup(context.getString(R.string.compact_inbox_list)) {
+                    KheyrSwitchRow(
+                        title = context.getString(R.string.compact_inbox_title),
+                        subtitle = context.getString(R.string.compact_inbox_explanation),
+                        checked = LocalCompactInbox.current,
+                        onCheckedChange = onCompactInboxChange,
+                        icon = KheyrIcons.Chat,
+                    )
+                    TelegramStyleThreadRow(
+                        title = context.getString(R.string.compact_inbox_sample_name),
+                        preview = if (hideInboxPreviews) null else context.getString(R.string.compact_inbox_sample_message),
+                        timeLabel = context.getString(R.string.compact_inbox_sample_time),
+                        photoUri = null, unreadBadge = null, showPinned = false, showMuted = false,
+                        simBadge = null, showSpamBadge = false, onClick = null, onLongClick = null,
+                    )
+                }
                 InfoNote(
                     icon = KheyrIcons.Sun,
                     text = "Pick a theme. System follows your phone's light or dark setting.",
                 )
+                jump(SettingsTopic.Theme)
                 SettingsGroup("Theme") {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 16.dp),
@@ -333,6 +500,21 @@ fun SettingsDetailScreen(
                                 modifier = Modifier.weight(1f),
                             )
                         }
+                    }
+                }
+                jump(SettingsTopic.Font)
+                SettingsGroup(context.getString(R.string.message_text_size_title)) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Text(context.getString(R.string.message_text_size_sample), style = messageReadingStyle())
+                        Slider(
+                            value = LocalMessageTextSize.current.toFloat(),
+                            onValueChange = { onMessageTextSizeChange(it.roundToInt()) },
+                            valueRange = 14f..24f,
+                            steps = 4,
+                            modifier = Modifier.semantics {
+                                contentDescription = context.getString(R.string.message_text_size_title)
+                            },
+                        )
                     }
                 }
             }
@@ -377,6 +559,17 @@ fun SettingsDetailScreen(
             }
         }
     }
+}
+
+/** Capture the initial screen position once so subsequent manual scrolling remains free. */
+@Composable
+private fun SettingsSearchAnchor(scroll: ScrollState, topInset: Dp) {
+    val insetPx = with(LocalDensity.current) { topInset.toPx() }
+    var target by remember { mutableStateOf<Int?>(null) }
+    Spacer(Modifier.onGloballyPositioned { position ->
+        if (target == null) target = (position.positionInRoot().y + scroll.value - insetPx).roundToInt()
+    })
+    LaunchedEffect(target) { target?.let { scroll.scrollTo(it.coerceIn(0, scroll.maxValue)) } }
 }
 
 @Composable
@@ -426,33 +619,36 @@ private fun InfoNote(
     }
 }
 
-private fun settingsTitle(category: SettingsCategory): String = when (category) {
-    SettingsCategory.Notifications -> "Notifications"
-    SettingsCategory.UnknownSenders -> "Unknown senders"
-    SettingsCategory.SpamProtection -> "Spam protection"
-    SettingsCategory.DualSim -> "Dual SIM"
-    SettingsCategory.Sync -> "Encrypted sync"
-    SettingsCategory.DesktopDevices -> "Desktop devices"
-    SettingsCategory.PrivacySecurity -> "Privacy & security"
-    SettingsCategory.Appearance -> "Appearance"
-    SettingsCategory.About -> "About Kheyr"
+@Composable private fun settingsTitle(category: SettingsCategory): String = when (category) {
+    SettingsCategory.BaleForwarding -> androidx.compose.ui.res.stringResource(com.kheyr.sms.R.string.bale_title)
+    SettingsCategory.Notifications -> androidx.compose.ui.res.stringResource(R.string.settings_title_alerts)
+    SettingsCategory.UnknownSenders -> androidx.compose.ui.res.stringResource(R.string.settings_title_unknown)
+    SettingsCategory.SpamProtection -> androidx.compose.ui.res.stringResource(R.string.settings_title_spam)
+    SettingsCategory.DualSim -> androidx.compose.ui.res.stringResource(R.string.settings_title_sim)
+    SettingsCategory.Sync -> androidx.compose.ui.res.stringResource(R.string.settings_title_sync)
+    SettingsCategory.DesktopDevices -> androidx.compose.ui.res.stringResource(R.string.settings_title_desktop)
+    SettingsCategory.PrivacySecurity -> androidx.compose.ui.res.stringResource(R.string.settings_title_privacy)
+    SettingsCategory.Appearance -> androidx.compose.ui.res.stringResource(R.string.app_language_appearance)
+    SettingsCategory.About -> androidx.compose.ui.res.stringResource(R.string.settings_title_about)
 }
 
-internal fun settingsDisplayTitle(category: SettingsCategory): String = settingsTitle(category)
+@Composable internal fun settingsDisplayTitle(category: SettingsCategory): String = settingsTitle(category)
 
-private fun settingsCategoryDescription(category: SettingsCategory): String = when (category) {
-    SettingsCategory.Notifications -> "Previews, vibration and alert style"
-    SettingsCategory.UnknownSenders -> "Alerts from numbers not in contacts"
-    SettingsCategory.SpamProtection -> "Filtering rules and automatic cleanup"
-    SettingsCategory.DualSim -> "Choose the SIM that sends messages"
-    SettingsCategory.Sync -> "Encrypted backup of your conversations"
-    SettingsCategory.DesktopDevices -> "Send and read SMS from your computer"
-    SettingsCategory.PrivacySecurity -> "Cloud data and direct messages"
-    SettingsCategory.Appearance -> "Light, dark, or follow the system"
-    SettingsCategory.About -> "Version and privacy information"
+@Composable private fun settingsCategoryDescription(category: SettingsCategory): String = when (category) {
+    SettingsCategory.BaleForwarding -> androidx.compose.ui.res.stringResource(com.kheyr.sms.R.string.bale_description)
+    SettingsCategory.Notifications -> androidx.compose.ui.res.stringResource(R.string.settings_detail_alerts)
+    SettingsCategory.UnknownSenders -> androidx.compose.ui.res.stringResource(R.string.settings_detail_unknown)
+    SettingsCategory.SpamProtection -> androidx.compose.ui.res.stringResource(R.string.settings_detail_spam)
+    SettingsCategory.DualSim -> androidx.compose.ui.res.stringResource(R.string.settings_detail_sim)
+    SettingsCategory.Sync -> androidx.compose.ui.res.stringResource(R.string.settings_detail_sync)
+    SettingsCategory.DesktopDevices -> androidx.compose.ui.res.stringResource(R.string.settings_detail_desktop)
+    SettingsCategory.PrivacySecurity -> androidx.compose.ui.res.stringResource(R.string.settings_detail_privacy)
+    SettingsCategory.Appearance -> androidx.compose.ui.res.stringResource(R.string.app_language_appearance_detail)
+    SettingsCategory.About -> androidx.compose.ui.res.stringResource(R.string.settings_detail_about)
 }
 
 private fun settingsIcon(category: SettingsCategory) = when (category) {
+    SettingsCategory.BaleForwarding -> KheyrIcons.Send
     SettingsCategory.Notifications -> KheyrIcons.Bell
     SettingsCategory.UnknownSenders -> KheyrIcons.Help
     SettingsCategory.SpamProtection -> KheyrIcons.Shield
@@ -466,6 +662,7 @@ private fun settingsIcon(category: SettingsCategory) = when (category) {
 
 @Composable
 private fun settingsTint(category: SettingsCategory) = when (category) {
+    SettingsCategory.BaleForwarding -> MaterialTheme.colorScheme.primary
     SettingsCategory.Notifications -> KheyrColors.Violet
     SettingsCategory.UnknownSenders -> KheyrColors.Blue
     SettingsCategory.SpamProtection -> KheyrColors.Coral

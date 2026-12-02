@@ -1,0 +1,8 @@
+<resources>
+    <string name="compact_inbox_list">فهرست گفتگوها</string>
+    <string name="compact_inbox_title">ردیف‌های فشرده</string>
+    <string name="compact_inbox_explanation">اندازهٔ تصویر مخاطبان و فاصلهٔ بین گفتگوها را کم کنید.</string>
+    <string name="compact_inbox_sample_name">گفتگوی نمونه</string>
+    <string name="compact_inbox_sample_message">امروز بعدازظهر می‌بینمت</string>
+    <string name="compact_inbox_sample_time">۱۰:۲۴</string>
+</resources>

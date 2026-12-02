@@ -1,0 +1,7 @@
+<resources>
+    <string name="verification_veil_title">Conceal verification messages in conversations</string>
+    <string name="verification_veil_scope">Tap a concealed incoming message to read it for 15 seconds.</string>
+    <string name="verification_veil_show">Show verification message</string>
+    <string name="verification_veil_hidden">Verification message hidden</string>
+    <string name="verification_veil_hide">Hide message now</string>
+</resources>

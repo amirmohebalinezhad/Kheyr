@@ -1,0 +1,9 @@
+<resources>
+    <string name="rule_pack_version">Active rule pack v%1$d · %2$d enabled rules</string>
+    <string name="rule_pack_check">Check for rule updates</string>
+    <string name="rule_pack_checking">Checking for updates…</string>
+    <string name="rule_pack_updated">Updated the rules on this device.</string>
+    <string name="rule_pack_current">Your installed rules are current.</string>
+    <string name="rule_pack_unavailable">Could not reach the rule service. Your installed rules still work offline.</string>
+    <string name="rule_pack_invalid">The update was invalid. Your installed rules are still active.</string>
+</resources>

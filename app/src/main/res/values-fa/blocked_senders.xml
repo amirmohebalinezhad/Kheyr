@@ -1,0 +1,8 @@
+<resources>
+    <string name="blocked_senders">فرستنده‌های مسدود</string>
+    <string name="blocked_sender_summary">مدیریت فرستنده‌هایی که اعلان‌هایشان را مسدود کرده‌اید</string>
+    <string name="no_blocked_senders">هیچ فرستنده‌ای مسدود نیست</string>
+    <string name="blocked_number_ending">شماره با رقم‌های پایانی %1$s</string>
+    <string name="unblock_address">رفع مسدودی %1$s</string>
+    <string name="unblock_sender">رفع مسدودی</string>
+</resources>

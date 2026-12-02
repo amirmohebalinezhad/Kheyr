@@ -1,9 +1,12 @@
 package com.kheyr.sms.ui
 
 import com.kheyr.sms.data.SmsThread
+import com.kheyr.sms.domain.ConversationOrder
+import com.kheyr.sms.domain.ThreadSorter
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 
 data class ThreadSection(
     val title: String,
@@ -11,8 +14,8 @@ data class ThreadSection(
 )
 
 /**
- * Groups the already-sorted inbox into sticky date buckets. Pinned conversations keep their own
- * bucket at the top of the inbox; every other folder falls back to plain recency buckets.
+ * The inbox keeps a leading pinned section. Chronological views group dates, while a name-sorted
+ * list runs alphabetically across dates.
  */
 object ThreadSectionBuilder {
     fun build(
@@ -20,18 +23,28 @@ object ThreadSectionBuilder {
         folder: ThreadFolder,
         now: Instant = Instant.now(),
         zone: ZoneId = ZoneId.systemDefault(),
+        order: ConversationOrder = ConversationOrder.Latest,
+        locale: Locale = Locale.getDefault(),
+        manualPinOrder: Boolean = false,
     ): List<ThreadSection> {
         if (threads.isEmpty()) return emptyList()
+        val pinnedOrder = if (manualPinOrder) ConversationOrder.Latest else order
         if (folder == ThreadFolder.Pinned) {
-            return listOf(ThreadSection("Pinned", threads))
+            return listOf(ThreadSection("Pinned", ThreadSorter.sortGroup(threads, pinnedOrder, locale, true)))
         }
 
         val sections = LinkedHashMap<String, MutableList<SmsThread>>()
         val pinned = if (folder == ThreadFolder.Inbox) threads.filter { it.isPinned } else emptyList()
-        if (pinned.isNotEmpty()) sections["Pinned"] = pinned.toMutableList()
+        if (pinned.isNotEmpty()) sections["Pinned"] = ThreadSorter.sortGroup(pinned, pinnedOrder, locale, true).toMutableList()
+
+        val regular = ThreadSorter.sortGroup(threads.filterNot { folder == ThreadFolder.Inbox && it.isPinned }, order, locale, false)
+        if (order == ConversationOrder.Name) {
+            if (regular.isNotEmpty()) sections[""] = regular.toMutableList()
+            return sections.map { (title, items) -> ThreadSection(title, items) }
+        }
 
         val today = now.atZone(zone).toLocalDate()
-        threads.filterNot { folder == ThreadFolder.Inbox && it.isPinned }.forEach { thread ->
+        regular.forEach { thread ->
             val date = thread.lastMessageAt.atZone(zone).toLocalDate()
             val daysAgo = ChronoUnit.DAYS.between(date, today)
             val label = when {

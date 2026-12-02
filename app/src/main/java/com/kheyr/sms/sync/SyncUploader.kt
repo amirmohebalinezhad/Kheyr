@@ -26,15 +26,6 @@ fun interface SyncLogger {
     fun info(message: String)
 }
 
-/**
- * What one drain of the queue achieved.
- *
- * [uploaded] counts only events the backend confirmed. [rejected] separates "the upload was tried
- * and refused" from "there was nothing to send", which a bare count cannot express: both leave
- * [uploaded] at 0, but only the first is a failure the caller should retry with backoff (B-48).
- */
-data class SyncUploadOutcome(val uploaded: Int, val rejected: Boolean = false)
-
 class SyncUploader(
     private val settingsProvider: () -> SyncSettings,
     private val queueStore: SyncQueueStore,

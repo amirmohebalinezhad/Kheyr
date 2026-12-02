@@ -1,0 +1,5 @@
+<resources>
+    <string name="needs_reply_filter">در انتظار پاسخ</string>
+    <string name="needs_reply_empty">گفت‌وگویی در انتظار پاسخ نیست</string>
+    <string name="needs_reply_description">پیام‌های شماره‌هایی که می‌توانید به آن‌ها پاسخ دهید، تا زمان ارسال پاسخ اینجا می‌مانند. خواندن پیام یا ارسال ناموفق این وضعیت را تغییر نمی‌دهد.</string>
+</resources>

@@ -1,0 +1,8 @@
+<resources>
+    <string name="blocked_senders">Blocked senders</string>
+    <string name="blocked_sender_summary">Manage senders whose notifications you have blocked</string>
+    <string name="no_blocked_senders">No blocked senders</string>
+    <string name="blocked_number_ending">Number ending in %1$s</string>
+    <string name="unblock_address">Unblock %1$s</string>
+    <string name="unblock_sender">Unblock</string>
+</resources>

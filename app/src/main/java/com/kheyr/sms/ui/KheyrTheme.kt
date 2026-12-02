@@ -10,16 +10,26 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.kheyr.sms.settings.ThemePreference
 import com.kheyr.sms.settings.ThemePreferenceResolver
 
 /** True when the active theme is dark. Lets custom-drawn surfaces pick the right gradient. */
 val LocalKheyrDarkTheme = staticCompositionLocalOf { false }
+internal val LocalMessageTextSize = compositionLocalOf { 16 }
+internal val LocalCompactInbox = compositionLocalOf { false }
+
+@Composable
+internal fun messageReadingStyle() = MaterialTheme.typography.bodyLarge.copy(
+    fontSize = LocalMessageTextSize.current.sp,
+    lineHeight = (LocalMessageTextSize.current * 1.5f).sp,
+)
 
 private val KheyrShapes = Shapes(
     extraSmall = RoundedCornerShape(10.dp),
@@ -106,6 +116,8 @@ private val DarkColorScheme = darkColorScheme(
 @Composable
 fun KheyrTheme(
     themePreference: ThemePreference = ThemePreference.System,
+    messageTextSize: Int = 16,
+    compactInbox: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -114,7 +126,11 @@ fun KheyrTheme(
 
     SyncSystemBarAppearance(useDarkTheme = darkTheme)
 
-    CompositionLocalProvider(LocalKheyrDarkTheme provides darkTheme) {
+    CompositionLocalProvider(
+        LocalKheyrDarkTheme provides darkTheme,
+        LocalMessageTextSize provides messageTextSize,
+        LocalCompactInbox provides compactInbox,
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = KheyrTypography.typography,

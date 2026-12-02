@@ -1,0 +1,7 @@
+<resources>
+    <string name="conversation_to_latest">Go to latest message</string>
+    <plurals name="conversation_new_arrivals">
+        <item quantity="one">%d new message. Go to latest message.</item>
+        <item quantity="other">%d new messages. Go to latest message.</item>
+    </plurals>
+</resources>

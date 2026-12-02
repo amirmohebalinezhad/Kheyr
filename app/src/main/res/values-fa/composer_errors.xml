@@ -1,0 +1,5 @@
+<resources>
+    <string name="composer_error_empty">برای ارسال، ابتدا متن پیام را بنویسید.</string>
+    <string name="composer_error_sim">از کنار کادر پیام، سیم‌کارت ارسال را انتخاب کنید.</string>
+    <string name="composer_error_send">ارسال پیام انجام نشد. آنتن و سیم‌کارت را بررسی کنید و دوباره تلاش کنید.</string>
+</resources>

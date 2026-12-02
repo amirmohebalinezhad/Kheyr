@@ -1,0 +1,7 @@
+<resources>
+    <string name="message_channel_name">Messages</string>
+    <string name="message_channel_settings">Android notification settings</string>
+    <string name="message_channel_controls">Change the sound and importance of message alerts.</string>
+    <string name="message_channel_blocked">Message alerts are turned off in Android. Tap to change this.</string>
+    <string name="message_channel_settings_unavailable">Notification settings are unavailable on this device.</string>
+</resources>

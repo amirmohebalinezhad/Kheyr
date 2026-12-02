@@ -1,0 +1,4 @@
+<resources>
+    <string name="draft_row_marker">Draft</string>
+    <string name="draft_last_message_time">Last message, %1$s</string>
+</resources>

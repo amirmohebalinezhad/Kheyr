@@ -23,7 +23,7 @@ class MainNavigationModelTest {
     @Test
     fun overflowActionsIncludeDesktopSyncHelpCompose() {
         assertEquals(
-            listOf("Desktop Sync", "Help & Feedback", "New message"),
+            listOf("Drafts", "Saved messages", "Failed messages", "Sort conversations", "Refresh messages", "Desktop Sync", "Help & Feedback", "New message"),
             MainNavigationModel.overflowActions().map { it.title },
         )
     }

@@ -1,0 +1,4 @@
+<resources>
+    <string name="draft_row_marker">پیش‌نویس</string>
+    <string name="draft_last_message_time">آخرین پیام، %1$s</string>
+</resources>

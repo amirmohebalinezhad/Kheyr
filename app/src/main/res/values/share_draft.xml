@@ -1,0 +1,8 @@
+<resources>
+    <string name="share_replace_draft">Open a new message?</string>
+    <string name="share_replace_explanation">Your conversation draft stays saved. Shared text will be added to the recipient’s draft.</string>
+    <string name="share_replace_unsaved">Opening the new message will replace the text you are currently composing.</string>
+    <string name="draft_storage_unavailable">Draft storage is unavailable. Keep this conversation open to keep your text.</string>
+    <string name="share_use_new">Open new message</string>
+    <string name="share_keep_draft">Keep draft</string>
+</resources>

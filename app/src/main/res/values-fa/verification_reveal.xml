@@ -1,0 +1,7 @@
+<resources>
+    <string name="verification_veil_title">پوشاندن پیام‌های تأیید در گفتگوها</string>
+    <string name="verification_veil_scope">با لمس پیام دریافتی پوشیده‌شده، آن را به‌مدت ۱۵ ثانیه ببینید.</string>
+    <string name="verification_veil_show">نمایش پیام تأیید</string>
+    <string name="verification_veil_hidden">پیام تأیید پوشیده است</string>
+    <string name="verification_veil_hide">اکنون پنهان شود</string>
+</resources>

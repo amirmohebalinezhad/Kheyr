@@ -1,7 +1,5 @@
 package com.kheyr.sms.ui
 
-import android.content.Context
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.LruCache
 import androidx.compose.foundation.Image
@@ -34,6 +32,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.kheyr.sms.contacts.ContactPhotoThumbnail
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -53,8 +52,11 @@ fun ContactAvatar(
     LaunchedEffect(cacheKey) {
         val uri = photoUri
         if (cacheKey == null || uri == null) return@LaunchedEffect
-        if (AvatarBitmapCache.get(cacheKey) != null) return@LaunchedEffect
-        val decoded = withContext(Dispatchers.IO) { decodeScaledAvatar(context, uri, targetPx) }
+        AvatarBitmapCache.get(cacheKey)?.let {
+            imageBitmap = it
+            return@LaunchedEffect
+        }
+        val decoded = withContext(Dispatchers.IO) { ContactPhotoThumbnail.decode(context, uri, targetPx)?.asImageBitmap() }
         if (decoded != null) {
             AvatarBitmapCache.put(cacheKey, decoded)
             imageBitmap = decoded
@@ -113,38 +115,13 @@ internal fun isPhoneLike(label: String): Boolean {
 }
 
 private object AvatarBitmapCache {
-    private const val MAX_ENTRIES = 64
-
-    private val cache = LruCache<String, ImageBitmap>(MAX_ENTRIES)
+    private val cache = object : LruCache<String, ImageBitmap>(4 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
+    }
 
     fun get(key: String): ImageBitmap? = cache.get(key)
 
     fun put(key: String, bitmap: ImageBitmap) {
         cache.put(key, bitmap)
     }
-}
-
-private fun decodeScaledAvatar(context: Context, uri: Uri, targetPx: Int): ImageBitmap? = runCatching {
-    // Read the bounds first so the real decode can subsample: contact photos are full
-    // resolution and decoding them at 1:1 for a ~54dp circle wastes memory on every row.
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    context.contentResolver.openInputStream(uri)?.use { stream ->
-        BitmapFactory.decodeStream(stream, null, bounds)
-    }
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
-    val options = BitmapFactory.Options().apply {
-        inSampleSize = avatarSampleSize(bounds.outWidth, bounds.outHeight, targetPx)
-    }
-    context.contentResolver.openInputStream(uri)?.use { stream ->
-        BitmapFactory.decodeStream(stream, null, options)?.asImageBitmap()
-    }
-}.getOrNull()
-
-internal fun avatarSampleSize(width: Int, height: Int, targetPx: Int): Int {
-    if (targetPx <= 0) return 1
-    var sample = 1
-    while (minOf(width, height) / (sample * 2) >= targetPx) {
-        sample *= 2
-    }
-    return sample
 }

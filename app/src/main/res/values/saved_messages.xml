@@ -1,0 +1,10 @@
+<resources>
+    <string name="saved_messages">Saved messages</string>
+    <string name="saved_message_add">Save message</string>
+    <string name="saved_message_remove">Remove from saved messages</string>
+    <string name="saved_message_added">Message saved</string>
+    <string name="saved_message_removed">Removed from saved messages</string>
+    <string name="saved_messages_empty">To save a message here, press and hold it in a conversation.</string>
+    <string name="saved_message_no_longer_exists">This message was deleted.</string>
+    <string name="saved_message_storage_error">Could not access saved messages.</string>
+</resources>

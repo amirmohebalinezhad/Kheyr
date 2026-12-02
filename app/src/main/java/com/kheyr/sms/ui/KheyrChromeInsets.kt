@@ -13,9 +13,9 @@ private val NavigationBarHeight = 80.dp
 
 object KheyrChromeInsets {
     @Composable
-    fun shellTop(): Dp {
+    fun shellTop(topBarHeight: Dp = TopAppBarHeight): Dp {
         val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        return statusBar + TopAppBarHeight
+        return statusBar + topBarHeight
     }
 
     @Composable

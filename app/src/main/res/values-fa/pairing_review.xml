@@ -1,0 +1,10 @@
+<resources>
+    <string name="pair_review_title">این رایانه متصل شود؟</string>
+    <string name="pair_review_access">رایانه‌ای که کد آن را اسکن کردید می‌تواند با این گوشی پیام بخواند و بفرستد. نامی انتخاب کنید تا آن را در فهرست دستگاه‌ها بشناسید.</string>
+    <string name="pair_review_name">نام رایانه</string>
+    <string name="pair_review_default_name">رایانه</string>
+    <string name="pair_review_accept">اتصال رایانه</string>
+    <string name="pair_review_success">رایانه متصل شد.</string>
+    <string name="pair_review_expired">این کد دیگر معتبر نیست. کد تازه‌ای از رایانه اسکن کنید.</string>
+    <string name="pair_review_failed">اتصال تأیید نشد. فهرست رایانه‌های متصل را بررسی کنید.</string>
+</resources>

@@ -1,5 +1,8 @@
 package com.kheyr.sms.ui
 
+import com.kheyr.sms.conversation.ConversationSearchMatcher
+import com.kheyr.sms.conversation.SearchableMessage
+import com.kheyr.sms.conversation.highlightRanges
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,5 +41,25 @@ class HighlightRangeTest {
         assertEquals(emptyList<IntRange>(), highlightRanges("hello", ""))
         assertEquals(emptyList<IntRange>(), highlightRanges("hello", "   "))
         assertEquals(emptyList<IntRange>(), highlightRanges("hello", "zz"))
+        assertEquals(emptyList<IntRange>(), highlightRanges("hello", "\u200C"))
+    }
+
+    @Test
+    fun highlightsOriginalPersianWordsAndMixedDigits() {
+        val text = "📨 پي‌گيري۱۲٣ و پیگیری123"
+        val matchedText = highlightRanges(text, " پیگیری۱۲۳ ").map { text.substring(it) }
+        assertEquals(listOf("پي‌گيري۱۲٣", "پیگیری123"), matchedText)
+    }
+
+    @Test
+    fun conversationSearchMatchesBodiesAndSendersAcrossScripts() {
+        val messages = listOf(
+            SearchableMessage(1, "رسید كد ۱۲٣", "فروشگاه"),
+            SearchableMessage(2, "موفق", "کد 123"),
+            SearchableMessage(3, "کد ۱۴۳", "فروشگاه"),
+        )
+        val matcher = ConversationSearchMatcher()
+        assertEquals(listOf(1L, 2L), matcher.matchingIds(messages, " کد 123 "))
+        assertEquals(emptyList<Long>(), matcher.matchingIds(messages, "\u200C"))
     }
 }

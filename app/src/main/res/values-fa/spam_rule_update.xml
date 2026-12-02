@@ -1,0 +1,9 @@
+<resources>
+    <string name="rule_pack_version">نسخهٔ %1$d قواعد تشخیص · %2$d قاعدهٔ فعال</string>
+    <string name="rule_pack_check">بررسی به‌روزرسانی قواعد</string>
+    <string name="rule_pack_checking">در حال بررسی به‌روزرسانی…</string>
+    <string name="rule_pack_updated">قواعد تشخیص روی این دستگاه به‌روز شدند.</string>
+    <string name="rule_pack_current">قواعد نصب‌شده به‌روز هستند.</string>
+    <string name="rule_pack_unavailable">ارتباط با سرویس برقرار نشد. قواعد نصب‌شده در حالت آفلاین کار می‌کنند.</string>
+    <string name="rule_pack_invalid">به‌روزرسانی معتبر نبود. قواعد نصب‌شده همچنان فعال‌اند.</string>
+</resources>

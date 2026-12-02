@@ -1,0 +1,15 @@
+<resources>
+    <string name="category_all">All</string>
+    <string name="category_financial">Banking</string>
+    <string name="category_otp">Verification codes</string>
+    <string name="category_delivery">Orders</string>
+    <string name="category_booking">Bookings</string>
+    <string name="category_official">Official notices</string>
+    <string name="category_security">Security</string>
+    <string name="category_service">Service alerts</string>
+    <string name="category_offers">Offers</string>
+    <string name="category_ads">Advertising</string>
+    <string name="category_scam">Suspected scams</string>
+    <string name="category_other">Other</string>
+    <string name="category_uncategorized">Uncategorized</string>
+</resources>

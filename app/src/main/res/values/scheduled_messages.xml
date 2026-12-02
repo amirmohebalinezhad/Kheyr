@@ -1,0 +1,36 @@
+<resources>
+    <string name="schedule_alert_channel">Scheduled message problems</string>
+    <string name="schedule_alert_title">Review scheduled messages</string>
+    <string name="schedule_alert_body">Open the schedule manager to check the send status.</string>
+    <string name="schedule_failed_in_history">Sending failed. Check the message in its conversation.</string>
+    <string name="schedule_queue_empty">No scheduled messages remain.</string>
+    <string name="undo_send_title">Undo send for 5 seconds</string>
+    <string name="undo_send_explanation">When you tap Send in a conversation, wait 5 seconds before submitting the SMS. Android may delay delivery in the background.</string>
+    <string name="undo_send_pending">Waiting to send to %1$s</string>
+    <string name="undo_send_dispatching">Sending to %1$s…</string>
+    <string name="undo_send_attention">Could not send to %1$s. Check the SIM and SMS permissions.</string>
+    <string name="undo_send_unconfirmed">Delivery to %1$s is unconfirmed. Check the conversation.</string>
+    <string name="undo_send_restore">Restore draft</string>
+    <string name="undo_send_too_late">Undo is no longer available. Check the message status.</string>
+    <string name="undo_send_error">Could not update the pending SMS. Check the draft and outbox.</string>
+    <string name="schedule_sms">Schedule message</string>
+    <string name="scheduled_messages">Scheduled messages</string>
+    <string name="scheduled_text">Message</string>
+    <string name="schedule_after">After a delay</string>
+    <string name="schedule_at">Date and time</string>
+    <string name="schedule_hours">Hours from now</string>
+    <string name="schedule_inexact">Without precise alarm access Android may send this message later than the selected time.</string>
+    <string name="schedule_allow_exact">Allow precise timing</string>
+    <string name="schedule_error">Could not update this schedule. Reopen it and try again.</string>
+    <string name="schedule_save">Save schedule</string>
+    <string name="schedule_saved">Message scheduled</string>
+    <string name="schedule_count">Scheduled messages (%1$d)</string>
+    <string name="schedule_attention">Check your selected SIM, SMS permission and default SMS app, then try again.</string>
+    <string name="schedule_unconfirmed">Delivery unconfirmed. Check the conversation before sending again.</string>
+    <string name="schedule_dispatching">Sending…</string>
+    <string name="schedule_edit">Edit message or time</string>
+    <string name="schedule_send_now">Send now</string>
+    <string name="schedule_send_error">The message could not be sent. Check the queue and conversation.</string>
+    <string name="schedule_remove">Remove</string>
+    <string name="schedule_role_required">Choose Kheyr as the default SMS app to schedule a message.</string>
+</resources>

@@ -27,4 +27,9 @@ class ConversationHeaderMapperTest {
         assertFalse(header.callEnabled)
         assertFalse(header.searchEnabled)
     }
+
+    @Test fun serviceNamesWithDigitsAreOneWayWhileNumericShortCodesAcceptReplies() {
+        assertFalse(mapper.map(ConversationHeaderInput("BANK24", "", null, 2)).callEnabled)
+        assertTrue(mapper.map(ConversationHeaderInput("۲۰۰۰", "", null, 2)).callEnabled)
+    }
 }

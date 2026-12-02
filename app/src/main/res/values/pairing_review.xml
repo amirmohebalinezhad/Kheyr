@@ -1,0 +1,10 @@
+<resources>
+    <string name="pair_review_title">Pair this computer?</string>
+    <string name="pair_review_access">The computer whose code you scanned will be able to read and send messages through this phone. Choose a name to recognize it in your paired devices.</string>
+    <string name="pair_review_name">Computer name</string>
+    <string name="pair_review_default_name">Desktop</string>
+    <string name="pair_review_accept">Pair computer</string>
+    <string name="pair_review_success">Computer paired.</string>
+    <string name="pair_review_expired">This code is no longer valid. Scan a new code from the computer.</string>
+    <string name="pair_review_failed">Pairing could not be confirmed. Check your paired devices.</string>
+</resources>

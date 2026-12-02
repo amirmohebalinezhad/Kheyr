@@ -1,0 +1,11 @@
+<resources>
+    <string name="sms_sending_options">Sending SMS</string>
+    <string name="confirm_multipart">Confirm multipart SMS</string>
+    <string name="confirm_multipart_explanation">Ask before sending a message that uses more than one SMS part.</string>
+    <string name="multipart_confirm_title">Send %1$d SMS parts?</string>
+    <string name="multipart_confirm_body">To %1$s using %2$s. Your carrier may charge for each of the %3$d parts.</string>
+    <string name="multipart_confirm_send">Send</string>
+    <string name="multipart_return_to_edit">Keep editing</string>
+    <string name="multipart_changed">The draft or SIM changed. Review the message and tap Send again.</string>
+    <string name="multipart_unavailable">Could not calculate the SMS parts for this SIM. Your draft is still in the composer.</string>
+</resources>

@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.provider.ContactsContract
 import android.provider.Telephony
 import androidx.activity.compose.BackHandler
 import androidx.activity.ComponentActivity
@@ -44,6 +45,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -55,6 +58,7 @@ import androidx.core.content.ContextCompat
 import com.kheyr.sms.KheyrApplication
 import com.kheyr.sms.R
 import com.kheyr.sms.SendToRequest
+import com.kheyr.sms.scheduled.ScheduledMessage
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import com.kheyr.sms.api.ApiConfig
@@ -70,10 +74,14 @@ import com.kheyr.sms.sync.SyncEncryptionKeyStore
 import com.kheyr.sms.sync.crypto.EncryptedSmsBody
 import com.kheyr.sms.sync.crypto.SmsBodyEncryptor
 import com.kheyr.sms.conversation.ConversationSearchMatcher
+import com.kheyr.sms.conversation.ConversationDraftStore
 import com.kheyr.sms.contacts.ContactRepository
+import com.kheyr.sms.contacts.PhoneNumberNormalizer
 import com.kheyr.sms.contacts.DeviceContact
 import com.kheyr.sms.conversation.SearchableMessage
 import com.kheyr.sms.data.AppDatabase
+import com.kheyr.sms.data.DeviceInboxRefresh
+import com.kheyr.sms.data.DeviceInboxRefreshResult
 import com.kheyr.sms.data.SmsMessage
 import com.kheyr.sms.data.SmsRefreshEvents
 import com.kheyr.sms.data.SmsRepository
@@ -84,7 +92,6 @@ import com.kheyr.sms.onboarding.DefaultSmsRoleChecker
 import com.kheyr.sms.onboarding.OnboardingGateState
 import com.kheyr.sms.onboarding.OnboardingCopy
 import com.kheyr.sms.preferences.AppPreferences
-import androidx.core.app.NotificationManagerCompat
 import com.kheyr.sms.receiver.ActiveConversation
 import com.kheyr.sms.receiver.IncomingSmsNotifications
 import com.kheyr.sms.settings.HelpFeedbackModel
@@ -101,8 +108,6 @@ import com.kheyr.sms.telephony.SmsSendRequest
 import com.kheyr.sms.telephony.SmsSender
 import com.kheyr.sms.telephony.ThreadIdResolver
 import com.kheyr.sms.thread.ThreadBulkAction
-import com.kheyr.sms.thread.ThreadSearchMatcher
-import com.kheyr.sms.thread.SearchableThread
 import com.kheyr.sms.worker.KheyrWorkerScheduler
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -128,6 +133,7 @@ private data class PendingThreadDelete(
     // Captured up front: once the Room rows are gone there is no way to look these up again, and they
     // are what the deferred system-SMS-store delete needs.
     val telephonyIds: List<Long>,
+    val draftAtDeletion: String?,
 )
 
 // The Scaffold's content padding is deliberately ignored: this screen is edge-to-edge and places its
@@ -139,14 +145,26 @@ private data class PendingThreadDelete(
 @Composable
 fun KheyrAppShell(
     openThreadId: Long? = null,
+    shortcutIdentity: String? = null,
+    openUnread: Boolean = false,
+    onUnreadConsumed: () -> Unit = {},
     onThreadConsumed: () -> Unit = {},
     sendTo: SendToRequest? = null,
     onSendToConsumed: () -> Unit = {},
+    onScreenPrivacyChange: (Boolean) -> Unit = {},
+    reminderTarget: com.kheyr.sms.reminder.ReminderTarget? = null,
+    openScheduleReview: Boolean = false,
+    onScheduleReviewDismissed: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as KheyrApplication
     val preferences = app.preferences
     val repository = remember { SmsRepository(context) }
+    val labelDao = remember { AppDatabase.getInstance(context).senderLabelDao() }
+    val labelBindings by remember(labelDao) { labelDao.observe() }.collectAsState(initial = null)
+    val labels = remember(labelBindings) { com.kheyr.sms.data.SenderLabels(labelBindings.orEmpty()) }
+    var labelsOpen by remember { mutableStateOf(false) }
+    var labelAddress by remember { mutableStateOf<String?>(null) }
     val contactRepository = remember { ContactRepository(context) }
     val simRepository = remember { SimRepository(context) }
     val sender = remember { SmsSender(context) }
@@ -156,9 +174,10 @@ fun KheyrAppShell(
     val screenMapper = remember { ConversationScreenMapper() }
     val composerReducer = remember { SmsComposerStateReducer() }
     val threadRowMapper = remember { ThreadRowPresentationMapper() }
-    val threadSearchMatcher = remember { ThreadSearchMatcher() }
     val conversationSearchMatcher = remember { ConversationSearchMatcher() }
     val scope = rememberCoroutineScope()
+    val deviceRefresh = remember(scope) { DeviceInboxRefresh(scope) }
+    var manualRefreshing by remember { mutableStateOf(false) }
     // All thread-list reloads run through this single job; starting a new one cancels the previous
     // so concurrent loads can't land out of order or clobber an optimistic update.
     val reloadJob = remember { mutableStateOf<Job?>(null) }
@@ -186,18 +205,26 @@ fun KheyrAppShell(
             )
         }
     }
-    // Re-evaluated each recomposition; flips true after sign-in (and false after logout), so the
-    // effect (re)connects/disconnects the realtime channel at the right moments rather than only at launch.
-    val realtimeSignedIn = preferences.authTokens().first != null
-    DisposableEffect(realtimeSignedIn) {
-        if (realtimeSignedIn) realtimeClient?.start()
+    val signedIn by remember(preferences) { preferences.signedInState() }
+        .collectAsState(initial = preferences.authTokens().first != null)
+    DisposableEffect(signedIn) {
+        if (signedIn) realtimeClient?.start()
         onDispose { realtimeClient?.stop() }
     }
 
-    var screen by remember { mutableStateOf(if (preferences.onboardingComplete) AppScreen.Main else AppScreen.Onboarding) }
+    var pendingSharedBody by rememberSaveable { mutableStateOf<String?>(null) }
+    var screen by remember {
+        mutableStateOf(when {
+            !preferences.onboardingComplete -> AppScreen.Onboarding
+            pendingSharedBody != null -> AppScreen.NewMessage
+            else -> AppScreen.Main
+        })
+    }
     var selectedTab by remember { mutableStateOf(MainTab.Chats) }
-    var chatFolder by remember { mutableStateOf(ChatFolder.All) }
+    var chatFolder by rememberSaveable { mutableStateOf(ChatFolder.All) }
     var settingsCategory by remember { mutableStateOf<SettingsCategory?>(null) }
+    var settingsSearchTopic by remember { mutableStateOf<com.kheyr.sms.settings.SettingsTopic?>(null) }
+    var settingsQuery by remember { mutableStateOf("") }
     var threads by remember { mutableStateOf<List<SmsThread>>(emptyList()) }
     var threadsLoading by remember { mutableStateOf(false) }
     var contacts by remember { mutableStateOf<List<DeviceContact>>(emptyList()) }
@@ -205,16 +232,40 @@ fun KheyrAppShell(
     var contactsSearchQuery by remember { mutableStateOf("") }
     var newMessageQuery by remember { mutableStateOf("") }
     var selectedThread by remember { mutableStateOf<SmsThread?>(null) }
+    var selectedMessageIds by remember(selectedThread?.id) { mutableStateOf(emptySet<Long>()) }
     // Retains the open thread while the back/close slide is running. navigateBack() clears
     // selectedThread synchronously, so the outgoing Chat pane is rendered from this snapshot
     // (resolved by pane.threadId) instead of going blank mid-animation.
     var lastOpenedThread by remember { mutableStateOf<SmsThread?>(null) }
     var messages by remember { mutableStateOf<List<SmsMessage>>(emptyList()) }
     var composerState by remember { mutableStateOf(SmsComposerState()) }
-    var searchQuery by remember { mutableStateOf("") }
-    var threadListFilter by remember { mutableStateOf(ThreadListFilter.All) }
+    var schedulingDraft by remember { mutableStateOf<ScheduledMessage?>(null) }
+    var showDrafts by rememberSaveable { mutableStateOf(false) }
+    var messageCollection by rememberSaveable { mutableStateOf<MessageCollection?>(null) }
+    var chooseDraftRecipient by rememberSaveable { mutableStateOf<Long?>(null) }
+    var draftStore by remember { mutableStateOf<ConversationDraftStore?>(null) }
+    var openingChat by remember { mutableStateOf<Any?>(null) }
+    var searchQuery by rememberSaveable(chatFolder) { mutableStateOf("") }
+    var historyDates by rememberSaveable(chatFolder, searchQuery.isNotBlank()) { mutableStateOf(com.kheyr.sms.search.HistoryDateRange()) }
+    var threadListFilter by rememberSaveable(chatFolder) { mutableStateOf(ThreadListFilter.All) }
+    var chosenLabelIds by rememberSaveable(chatFolder) { mutableStateOf(emptySet<String>()) }
+    val activeLabelIds = remember(chosenLabelIds, labels, labelBindings) {
+        if (labelBindings == null) chosenLabelIds else chosenLabelIds.intersect(labels.available.mapTo(mutableSetOf()) { it.id })
+    }
+    LaunchedEffect(activeLabelIds) { if (chosenLabelIds != activeLabelIds) chosenLabelIds = activeLabelIds }
+    var conversationOrder by remember { mutableStateOf(preferences.conversationOrder) }
+    var manualPinOrder by remember { mutableStateOf(preferences.manualPinOrder) }
+    var arrangingPins by rememberSaveable(chatFolder) { mutableStateOf(false) }
+    var chooseOrder by rememberSaveable { mutableStateOf(false) }
+    var requestedLastSim by rememberSaveable(chatFolder) { mutableStateOf<Int?>(null) }
     var conversationSearchQuery by remember { mutableStateOf("") }
+    var historyTargetId by remember { mutableStateOf<Long?>(null) }
+    var firstUnreadAtOpen by remember { mutableStateOf<Long?>(null) }
+    var refreshAfterOpening by remember { mutableStateOf(false) }
+    var conversationDatePickerOpen by remember(selectedThread?.id) { mutableStateOf(false) }
     var conversationSearchActive by remember { mutableStateOf(false) }
+    val toolbarDensity = LocalDensity.current
+    var chatToolbarHeight by remember { mutableStateOf(64.dp) }
     var showThreadMenu by remember { mutableStateOf<SmsThread?>(null) }
     var chatsOverflowExpanded by remember { mutableStateOf(false) }
     var threadSelectionOverflowExpanded by remember { mutableStateOf(false) }
@@ -226,6 +277,7 @@ fun KheyrAppShell(
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED)
     }
     var sims by remember { mutableStateOf<List<SimCard>>(emptyList()) }
+    var simListLoaded by remember { mutableStateOf(false) }
     var resumeNonce by remember { mutableIntStateOf(0) }
     // Losing the default-SMS role or READ_SMS after onboarding used to leave the inbox with bare
     // text and no way back (B-16); these drive a dismissible recovery banner above the thread list.
@@ -252,6 +304,7 @@ fun KheyrAppShell(
                     ActiveConversation.setOpen(selectedThread?.id)
                     if (smsPermissionGranted) {
                         sims = simRepository.activeSims()
+                        simListLoaded = true
                         resumeNonce++
                     }
                 }
@@ -267,34 +320,106 @@ fun KheyrAppShell(
         }
     }
     var notificationSettings by remember { mutableStateOf(preferences.notificationSettings()) }
+    var spamRetentionDays by remember { mutableIntStateOf(preferences.spamAutoDeleteDays) }
     var themePreference by remember { mutableStateOf(preferences.themePreference) }
+    var messageTextSize by remember { mutableIntStateOf(preferences.messageTextSize) }
+    var compactInbox by remember { mutableStateOf(preferences.compactInbox) }
+    var chatCalendar by remember { mutableStateOf(preferences.chatCalendar) }
+    var screenPrivacy by remember { mutableStateOf(preferences.screenPrivacy) }
+    var reviewMessageLinks by remember { mutableStateOf(preferences.reviewMessageLinks) }
+    var hideInboxPreviews by remember { mutableStateOf(preferences.hideInboxPreviews) }
+    var concealVerificationBubbles by remember { mutableStateOf(preferences.concealVerificationBubbles) }
+    var blockedSenders by remember(preferences) { mutableStateOf(preferences.blockedSenders()) }
+    var defaultSendingSim by remember { mutableStateOf(preferences.defaultSubscriptionId) }
+    var askForSendingSim by remember { mutableStateOf(preferences.askSimForNewConversations) }
+    var rememberedSendingSim by remember { mutableStateOf<Int?>(null) }
+    var chosenSendingSim by remember { mutableStateOf<Int?>(null) }
+    var confirmMultipartSms by remember { mutableStateOf(preferences.confirmMultipartSms) }
+    var undoSendEnabled by remember { mutableStateOf(preferences.undoSendEnabled) }
     var syncEnabled by remember { mutableStateOf(preferences.syncSettings().enabled) }
+    var backupUnmeteredOnly by remember { mutableStateOf(preferences.backupUnmeteredOnly) }
     var onboardingStep by remember { mutableIntStateOf(0) }
-    var otpPhone by remember { mutableStateOf("") }
-    var otpCode by remember { mutableStateOf("") }
+    var showAccountSignIn by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
+    val exportConversation = rememberConversationExport(repository) { statusMessage = it }
+    val exportCloudData = rememberCloudDataExport(api) { statusMessage = it }
     val snackbarHostState = remember { SnackbarHostState() }
+    val archiveUndoTickets = remember { mutableMapOf<Long, Any>() }
     var inboxNavForward by remember { mutableStateOf(true) }
     var pendingDelete by remember { mutableStateOf<PendingThreadDelete?>(null) }
+    var bulkDeleteCandidates by remember { mutableStateOf<Set<Long>?>(null) }
     var threadSelection by remember { mutableStateOf(ThreadSelectionState()) }
+    LaunchedEffect(contactsPermissionGranted) {
+        if (!contactsPermissionGranted && threadListFilter == ThreadListFilter.UnknownSenders) {
+            threadListFilter = ThreadListFilter.All
+            threadSelection = threadSelection.clear()
+        }
+    }
+    val lastSim = if (simListLoaded) activeLastSimFilter(requestedLastSim, sims) else requestedLastSim
+    LaunchedEffect(lastSim, requestedLastSim) {
+        if (requestedLastSim != lastSim) {
+            requestedLastSim = null
+            threadSelection = threadSelection.clear()
+        }
+    }
+    val scopedFolderThreads = remember(threads, chatFolder, lastSim, activeLabelIds, labels) {
+        threads.filter { ThreadListOptimisticUpdate.visibleInFolder(it, chatFolder.toThreadFolder()) && it.matchesLastSim(lastSim) &&
+            (activeLabelIds.isEmpty() || labels.assignedId(it.address) in activeLabelIds) }
+    }
+    val visibleThreads = remember(scopedFolderThreads, threadListFilter) { scopedFolderThreads.filter(threadListFilter::matches) }
+    val visibleThreadIds = remember(visibleThreads) { visibleThreads.mapTo(mutableSetOf()) { it.id } }
+    LaunchedEffect(visibleThreadIds) {
+        if (!visibleThreadIds.containsAll(threadSelection.selectedThreadIds)) {
+            threadSelection = ThreadSelectionState(threadSelection.selectedThreadIds.intersect(visibleThreadIds))
+        }
+    }
     val threadListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val contactsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val inboxSearchFocusRequester = remember { FocusRequester() }
 
     val darkTheme = isKheyrDarkTheme(themePreference)
 
-    fun resolvedComposerSim(thread: SmsThread? = selectedThread): Int? =
-        ComposerSimResolver.resolve(sims, thread?.simSlot, preferences.defaultSubscriptionId)
+    fun resolvedComposerSim(thread: SmsThread? = selectedThread, available: List<SimCard> = sims): Int? =
+        ComposerSimResolver.resolve(available, thread?.simSlot, defaultSendingSim, askForSendingSim, rememberedSendingSim, chosenSendingSim)
+
+    fun submissionSim(thread: SmsThread): Int? {
+        val active = simRepository.activeSims()
+        sims = active
+        val current = resolvedComposerSim(thread, active)
+        // A tap on a displayed route must never submit on another SIM after a hot swap.
+        return current.takeIf { it == composerState.selectedSubscriptionId }
+    }
 
     fun composerStateForThread(thread: SmsThread): SmsComposerState = SmsComposerState(
         selectedSubscriptionId = resolvedComposerSim(thread),
         requiresSimSelection = sims.size > 1,
     )
 
-    fun openConversation(thread: SmsThread) {
+    fun completeSubmittedDraft(store: ConversationDraftStore?, threadId: Long, submitted: String) {
+        try {
+            store?.clearSubmitted(threadId, submitted)
+        } catch (e: SecurityException) {
+            statusMessage = context.getString(R.string.draft_storage_unavailable)
+        }
+        if (selectedThread?.id == threadId) {
+            composerState = if (composerState.body == submitted) {
+                composerReducer.reduce(composerState, SmsComposerEvent.SendCompleted)
+            } else composerState.copy(sending = false)
+        }
+    }
+
+    fun openConversation(thread: SmsThread, initialBody: String? = null, messageId: Long? = null, assignDraft: Long? = null) {
+        val request = Any()
+        openingChat = request
+        refreshAfterOpening = false
+        firstUnreadAtOpen = null
+        historyTargetId = messageId
+        pendingSharedBody = null
         threadSelection = threadSelection.clear()
         inboxNavForward = true
         selectedThread = thread
+        rememberedSendingSim = preferences.conversationSim(thread.address)
+        chosenSendingSim = null
         lastOpenedThread = thread
         conversationSearchActive = false
         conversationSearchQuery = ""
@@ -304,17 +429,42 @@ fun KheyrAppShell(
         // B-33: without the cancel, a notification raised a moment earlier stays on screen for a
         // conversation the user is now reading, and suppression means nothing will ever replace it.
         ActiveConversation.setOpen(thread.id)
-        NotificationManagerCompat.from(context).cancel(IncomingSmsNotifications.notificationId(thread.id))
+        IncomingSmsNotifications.dismissOpenedThread(context, thread.id)
         scope.launch {
             // Load the messages before switching screens so the conversation slides in already
             // populated, instead of sliding in empty and popping the bubbles in a frame later.
-            messages = repository.loadLocalMessages(thread.id)
+            val store = withContext(Dispatchers.IO) {
+                try { app.conversationDrafts } catch (e: Exception) { null }
+            }
+            val loaded = repository.loadLocalMessages(thread.id)
+            if (selectedThread?.id != thread.id || openingChat !== request) return@launch
+            if (messageId != null && loaded.none { it.id == messageId }) {
+                historyTargetId = null
+                statusMessage = context.getString(R.string.saved_message_no_longer_exists)
+            }
+            val restored = try {
+                if (assignDraft != null) store?.assignRecipient(assignDraft, thread.id, thread.address, thread.displayName)
+                else store?.openBody(thread.id, initialBody, thread.address, thread.displayName)
+            } catch (e: SecurityException) {
+                null
+            }
+            draftStore = if (restored != null) store else null
+            if (restored == null) statusMessage = context.getString(R.string.draft_storage_unavailable)
+            composerState = composerStateForThread(thread).copy(body = restored ?: initialBody.orEmpty())
+            openingChat = null
+            firstUnreadAtOpen = ConversationTimeline.firstUnreadId(loaded)
+            messages = loaded
             screen = AppScreen.Conversation
+            val shouldReload = refreshAfterOpening
             repository.markThreadRead(thread.id)
+            if (shouldReload) {
+                val latest = repository.loadLocalMessages(thread.id)
+                if (selectedThread?.id == thread.id && openingChat == null) messages = latest
+            }
         }
     }
 
-    fun openConversationForRecipient(recipient: NewMessageRecipient) {
+    fun openConversationForRecipient(recipient: NewMessageRecipient, initialBody: String? = null, assignDraft: Long? = null) {
         val existing = threads.firstOrNull { contactRepository.matchesAddress(it.address, recipient.address) }
         val target = if (existing != null) {
             existing.copy(
@@ -331,7 +481,7 @@ fun KheyrAppShell(
                 contactPhotoUri = recipient.photoUri,
             )
         }
-        openConversation(target)
+        openConversation(target, initialBody, assignDraft = assignDraft)
     }
 
     fun openConversationForContact(contact: DeviceContact) {
@@ -340,6 +490,7 @@ fun KheyrAppShell(
 
     fun navigateBack() {
         when {
+            screen == AppScreen.Conversation && selectedMessageIds.isNotEmpty() -> selectedMessageIds = emptySet()
             screen == AppScreen.Conversation -> {
                 inboxNavForward = false
                 // Flip state synchronously so the slide-out starts on this frame; the exiting Chat
@@ -354,6 +505,9 @@ fun KheyrAppShell(
                 closing?.id?.let { id -> scope.launch { repository.markThreadRead(id) } }
             }
             screen == AppScreen.NewMessage -> {
+                pendingSharedBody = null
+                if (chooseDraftRecipient != null) showDrafts = true
+                chooseDraftRecipient = null
                 screen = AppScreen.Main
                 selectedTab = MainTab.Chats
                 newMessageQuery = ""
@@ -380,17 +534,44 @@ fun KheyrAppShell(
         if (threadSelection.isSelectionMode) threadSelection = threadSelection.clear() else navigateBack()
     }
 
+    val keyboardNavigation by androidx.compose.runtime.rememberUpdatedState<(com.kheyr.sms.KeyboardNavigation) -> Boolean> { command ->
+        val available = openingChat == null && !threadSelection.isSelectionMode && selectedMessageIds.isEmpty() && sendTo == null
+        when {
+            !available -> false
+            command == com.kheyr.sms.KeyboardNavigation.Find && screen == AppScreen.Main && selectedTab == MainTab.Chats ->
+                runCatching { inboxSearchFocusRequester.requestFocus(); true }.getOrDefault(false)
+            command == com.kheyr.sms.KeyboardNavigation.Find && screen == AppScreen.Conversation -> {
+                conversationSearchActive = true
+                true
+            }
+            command == com.kheyr.sms.KeyboardNavigation.NewMessage && screen == AppScreen.Main &&
+                (selectedTab == MainTab.Chats || selectedTab == MainTab.Contacts) -> {
+                newMessageQuery = ""
+                screen = AppScreen.NewMessage
+                true
+            }
+            else -> false
+        }
+    }
+    DisposableEffect(activity) {
+        val host = activity as? com.kheyr.sms.MainActivity
+        host?.onKeyboardNavigation = { keyboardNavigation(it) }
+        onDispose { host?.onKeyboardNavigation = null }
+    }
+
     fun hasPermission(permission: String) = ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
     fun gateState() = OnboardingGateState(isDefaultSms, smsPermissionGranted, contactsPermissionGranted, hasPermission(Manifest.permission.POST_NOTIFICATIONS) || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU)
 
-    suspend fun loadThreadsForFolder(): List<SmsThread> {
-        val loaded = when (chatFolder) {
+    suspend fun reloadCurrentFolder() {
+        val folder = chatFolder
+        val loaded = when (folder) {
             ChatFolder.All -> repository.loadLocalThreads().let(ThreadSorter::inboxThreads)
             ChatFolder.Spam -> repository.loadSpamThreads()
             ChatFolder.Archived -> repository.loadArchivedThreads()
             ChatFolder.Pinned -> repository.loadPinnedThreads()
         }
-        return contactRepository.enrichThreads(loaded)
+        val enriched = contactRepository.enrichThreads(loaded)
+        if (chatFolder == folder) threads = enriched
     }
 
     fun refreshContacts() {
@@ -410,16 +591,20 @@ fun KheyrAppShell(
 
     // Serializes thread reloads: cancels any in-flight reload before launching the next, so the
     // last requested reload is the one that writes `threads`.
-    fun launchThreadReload(block: suspend () -> Unit) {
+    fun launchThreadReload(block: suspend () -> Unit): Job {
         reloadJob.value?.cancel()
-        reloadJob.value = scope.launch { block() }
+        return scope.launch { block() }.also { reloadJob.value = it }
     }
 
     fun refreshThreadsLocal() {
         if (!smsPermissionGranted) return
         launchThreadReload {
-            threads = loadThreadsForFolder()
+            reloadCurrentFolder()
         }
+    }
+
+    suspend fun draftAtDeletion(id: Long): String? = withContext(Dispatchers.IO) {
+        runCatching { app.conversationDrafts.read(id) }.getOrNull()?.takeIf(String::isNotEmpty)
     }
 
     suspend fun commitPendingDelete() {
@@ -429,6 +614,7 @@ fun KheyrAppShell(
         // store is only touched here, once the undo window has closed - that split is what makes Undo
         // able to give the messages back at all (B-14).
         repository.deleteTelephonyMessages(pending.telephonyIds)
+        pending.draftAtDeletion?.let { app.conversationDrafts.clearSubmitted(pending.threadId, it) }
     }
 
     fun deleteThreadWithUndo(thread: SmsThread) {
@@ -437,7 +623,7 @@ fun KheyrAppShell(
             val folder = chatFolder.toThreadFolder()
             val snapshot = repository.loadLocalMessageEntities(thread.id)
             val snapshotIds = snapshot.map { it.id }
-            pendingDelete = PendingThreadDelete(thread.id, snapshot.mapNotNull { it.telephonyId })
+            pendingDelete = PendingThreadDelete(thread.id, snapshot.mapNotNull { it.telephonyId }, draftAtDeletion(thread.id))
             // Room only, so the optimistic removal matches persisted state while the system SMS rows
             // stay put until the undo window closes. Only these ids are removed, so messages that
             // arrive during the window survive; Undo re-inserts the snapshot as the sole copies
@@ -466,12 +652,52 @@ fun KheyrAppShell(
     }
 
 
-    fun selectedThreadsForAction(): List<SmsThread> = threads.filter { it.id in threadSelection.selectedThreadIds }
+    fun selectedThreadsForAction(): List<SmsThread> = visibleThreads.filter { it.id in threadSelection.selectedThreadIds }
+
+    fun swipeConversation(thread: SmsThread) {
+        val source = if (thread.isArchived) ChatFolder.Archived else ChatFolder.All
+        if (chatFolder != source || screen != AppScreen.Main || selectedTab != MainTab.Chats ||
+            threadSelection.isSelectionMode || searchQuery.isNotEmpty() || thread.isSpam || thread.id !in visibleThreadIds) return
+        scope.launch {
+            val ticket = Any()
+            try {
+                if (!repository.swipeArchive(thread.id, thread.isArchived)) {
+                    refreshThreadsLocal()
+                    return@launch
+                }
+                archiveUndoTickets[thread.id] = ticket
+                if (chatFolder == source) threads = threads.filterNot { it.id == thread.id }
+                refreshThreadsLocal()
+                val feedback = if (thread.isArchived) R.string.swipe_restored_feedback else R.string.swipe_archived_feedback
+                val result = snackbarHostState.showSnackbar(
+                    message = context.getString(feedback, thread.displayName.ifBlank { thread.address }),
+                    actionLabel = context.getString(R.string.undo),
+                    duration = SnackbarDuration.Long,
+                )
+                if (result == SnackbarResult.ActionPerformed && archiveUndoTickets[thread.id] === ticket) {
+                    repository.swipeArchive(thread.id, !thread.isArchived)
+                    refreshThreadsLocal()
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                statusMessage = context.getString(R.string.swipe_archive_failed)
+                refreshThreadsLocal()
+            } finally {
+                if (archiveUndoTickets[thread.id] === ticket) archiveUndoTickets.remove(thread.id)
+            }
+        }
+    }
 
     fun runThreadSelectionAction(action: ThreadBulkAction) {
-        val request = threadSelection.request(action)
-        if (!request.isRunnable) return
         val selectedThreads = selectedThreadsForAction()
+        if (selectedThreads.isEmpty()) return
+        if (action == ThreadBulkAction.Archive || action == ThreadBulkAction.MarkSpam) {
+            selectedThreads.forEach { archiveUndoTickets.remove(it.id) }
+        }
+        if (action == ThreadBulkAction.Delete) {
+            bulkDeleteCandidates = selectedThreads.mapTo(linkedSetOf()) { it.id }
+            return
+        }
         val folder = chatFolder.toThreadFolder()
         // Bulk Archive/Mark spam/Mute apply one consistent target state across the whole selection
         // (mirroring bulk pin) instead of flipping each thread from its own state, which would do the
@@ -483,21 +709,22 @@ fun KheyrAppShell(
             ThreadBulkAction.Mute -> !selectedThreads.all { it.isMuted }
             else -> null
         }
-        threads = selectedThreads.fold(threads) { current, thread ->
-            ThreadListOptimisticUpdate.applyAction(current, thread, action, target)
-        }
+        threads = ThreadListOptimisticUpdate.applyAction(threads, selectedThreads.mapTo(mutableSetOf()) { it.id }, action, target ?: false)
         threads = ThreadListOptimisticUpdate.filterForFolder(threads, folder)
         threadSelection = threadSelection.clear()
         scope.launch {
+            var unreadChanged = false
             selectedThreads.forEach { thread ->
                 when (action) {
                     ThreadBulkAction.MarkRead -> repository.markThreadRead(thread.id)
+                    ThreadBulkAction.MarkUnread -> unreadChanged = repository.markThreadUnread(thread.id) || unreadChanged
                     ThreadBulkAction.Archive -> repository.updateArchived(thread.id, target ?: !thread.isArchived)
                     ThreadBulkAction.MarkSpam -> repository.updateSpam(thread.id, target ?: !thread.isSpam)
                     ThreadBulkAction.Mute -> repository.updateMuted(thread.id, target ?: !thread.isMuted)
-                    ThreadBulkAction.Delete -> repository.deleteThreadMessages(thread.id)
+                    ThreadBulkAction.Delete -> Unit
                 }
             }
+            if (action == ThreadBulkAction.MarkUnread && !unreadChanged) statusMessage = context.getString(R.string.thread_unread_no_change)
             refreshThreadsLocal()
         }
     }
@@ -506,9 +733,7 @@ fun KheyrAppShell(
         val selectedThreads = selectedThreadsForAction()
         if (selectedThreads.isEmpty()) return
         val folder = chatFolder.toThreadFolder()
-        threads = selectedThreads.fold(threads) { current, thread ->
-            ThreadListOptimisticUpdate.applyPin(current, thread, pinned)
-        }
+        threads = ThreadListOptimisticUpdate.applyPin(threads, selectedThreads.mapTo(mutableSetOf()) { it.id }, pinned)
         threads = ThreadListOptimisticUpdate.filterForFolder(threads, folder)
         threadSelection = threadSelection.clear()
         scope.launch {
@@ -517,33 +742,55 @@ fun KheyrAppShell(
         }
     }
 
-    fun syncThreadsInBackground() {
-        if (!smsPermissionGranted) return
-        launchThreadReload {
-            repository.syncTelephonyMessages()
-            threads = loadThreadsForFolder()
+    fun syncDeviceInbox(manual: Boolean) {
+        if (manual && manualRefreshing) return
+        val granted = hasPermission(Manifest.permission.READ_SMS)
+        smsPermissionGranted = granted
+        if (!granted) {
+            if (manual) statusMessage = context.getString(R.string.inbox_refresh_permission)
+            return
+        }
+        val pending = deviceRefresh.start {
+            var result = repository.syncTelephonyMessages()
+            if (result == DeviceInboxRefreshResult.Updated) {
+                launchThreadReload {
+                    try {
+                        reloadCurrentFolder()
+                        selectedThread?.let { current ->
+                            val loaded = repository.loadLocalMessages(current.id)
+                            if (selectedThread?.id == current.id && openingChat == null) {
+                                messages = loaded
+                                selectedThread = threads.firstOrNull { it.id == current.id } ?: current
+                            }
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (_: Exception) { result = DeviceInboxRefreshResult.Unavailable }
+                }.join()
+            }
+            if (result == DeviceInboxRefreshResult.PermissionRequired) smsPermissionGranted = false
+            result
+        }
+        if (manual) {
+            manualRefreshing = true
+            scope.launch {
+                try {
+                    val notice = when (pending.await()) {
+                        DeviceInboxRefreshResult.Updated -> R.string.inbox_refresh_done
+                        DeviceInboxRefreshResult.PermissionRequired -> R.string.inbox_refresh_permission
+                        DeviceInboxRefreshResult.Unavailable -> R.string.inbox_refresh_error
+                    }
+                    statusMessage = context.getString(notice)
+                } finally { manualRefreshing = false }
+            }
         }
     }
 
     fun refreshThreads() {
-        if (!smsPermissionGranted) return
         launchThreadReload {
             threadsLoading = threads.isEmpty()
-            try {
-                threads = loadThreadsForFolder()
-            } finally {
-                threadsLoading = false
-            }
-            repository.syncTelephonyMessages()
-            threads = loadThreadsForFolder()
-            selectedThread?.let { current ->
-                val loadedMessages = repository.loadLocalMessages(current.id)
-                if (selectedThread?.id == current.id) {
-                    messages = loadedMessages
-                    selectedThread = threads.firstOrNull { it.id == current.id } ?: current
-                }
-            }
+            try { reloadCurrentFolder() } finally { threadsLoading = false }
         }
+        syncDeviceInbox(false)
     }
     fun List<SmsThread>.filterOrFind(id: Long) = firstOrNull { it.id == id }
 
@@ -552,9 +799,10 @@ fun KheyrAppShell(
         contactsPermissionGranted = results[Manifest.permission.READ_CONTACTS] == true || hasPermission(Manifest.permission.READ_CONTACTS)
         contactRepository.invalidateCache()
         sims = simRepository.activeSims()
+        simListLoaded = true
         composerState = composerState.copy(
             requiresSimSelection = sims.size > 1,
-            selectedSubscriptionId = resolvedComposerSim() ?: sims.firstOrNull()?.subscriptionId,
+            selectedSubscriptionId = resolvedComposerSim(),
         )
         refreshThreads()
         refreshContacts()
@@ -570,6 +818,12 @@ fun KheyrAppShell(
         } catch (_: ActivityNotFoundException) {
             statusMessage = "Open Android settings manually and enable SMS permissions/default app access for Kheyr."
         }
+    }
+
+    val addContactLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        contactRepository.invalidateCache()
+        refreshContacts()
+        refreshThreadsLocal()
     }
 
     val roleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -610,17 +864,7 @@ fun KheyrAppShell(
 
     LaunchedEffect(chatFolder, screen, selectedTab) {
         if (screen == AppScreen.Main && selectedTab == MainTab.Chats) {
-            // One sequenced reload (quick local load, then sync, then reload) instead of two
-            // concurrent launches that raced to assign `threads`. The telephony sync reads the SMS
-            // provider, so it is gated on SMS permission — otherwise a revoked READ_SMS (e.g. after
-            // the user changes the default SMS app) would throw SecurityException here and crash on open.
-            launchThreadReload {
-                threads = loadThreadsForFolder()
-                if (smsPermissionGranted) {
-                    repository.syncTelephonyMessages()
-                    threads = loadThreadsForFolder()
-                }
-            }
+            refreshThreads()
         }
     }
 
@@ -642,7 +886,11 @@ fun KheyrAppShell(
                     if (screen == AppScreen.Main && selectedTab == MainTab.Chats) {
                         refreshThreadsLocal()
                     }
-                    if (selectedThread?.id == event.threadId) {
+                    if (selectedThread?.id == event.threadId && openingChat != null) {
+                        // The opening read captures the unread boundary before marking. An event
+                        // arriving in this window must not mark the thread ahead of that snapshot.
+                        refreshAfterOpening = true
+                    } else if (selectedThread?.id == event.threadId) {
                         // Only mark read when the conversation is genuinely ON SCREEN. selectedThread
                         // survives backgrounding - the composition is not destroyed by ON_STOP - so
                         // keying this off it alone marked messages that arrived while the user was in
@@ -652,77 +900,112 @@ fun KheyrAppShell(
                         if (ActiveConversation.isOpen(event.threadId)) {
                             repository.markThreadRead(event.threadId)
                         }
-                        messages = repository.loadLocalMessages(event.threadId)
-                        selectedThread = threads.filterOrFind(event.threadId) ?: selectedThread
+                        val latest = repository.loadLocalMessages(event.threadId)
+                        if (selectedThread?.id == event.threadId && openingChat == null) {
+                            messages = latest
+                            selectedThread = threads.filterOrFind(event.threadId) ?: selectedThread
+                        }
                     }
                 }
             }
         }
     }
 
-    LaunchedEffect(screen, selectedTab, contactsPermissionGranted) {
-        if (screen == AppScreen.Main && selectedTab == MainTab.Contacts) refreshContacts()
+    LaunchedEffect(screen, selectedTab, contactsPermissionGranted, resumeNonce) {
+        if (screen == AppScreen.NewMessage || (screen == AppScreen.Main && selectedTab == MainTab.Contacts)) refreshContacts()
     }
 
     LaunchedEffect(Unit) {
         if (smsPermissionGranted) {
             sims = simRepository.activeSims()
+            simListLoaded = true
             composerState = composerState.copy(
                 requiresSimSelection = sims.size > 1,
-                selectedSubscriptionId = resolvedComposerSim() ?: sims.firstOrNull()?.subscriptionId,
+                selectedSubscriptionId = resolvedComposerSim(),
             )
         }
     }
 
-    LaunchedEffect(sims, selectedThread?.id) {
+    LaunchedEffect(sims, selectedThread?.id, rememberedSendingSim, chosenSendingSim) {
         if (selectedThread != null) {
-            val resolved = resolvedComposerSim(selectedThread)
-            if (resolved != null) {
-                composerState = composerState.copy(
-                    selectedSubscriptionId = resolved,
-                    requiresSimSelection = sims.size > 1,
-                )
-            }
+            composerState = composerState.copy(
+                selectedSubscriptionId = resolvedComposerSim(selectedThread),
+                requiresSimSelection = sims.size > 1,
+            )
         }
     }
 
     // Opening a notification deep-links straight into its conversation.
-    LaunchedEffect(openThreadId) {
+    LaunchedEffect(resumeNonce, smsPermissionGranted, preferences.onboardingComplete) { app.unreadWidget.refresh() }
+    LaunchedEffect(openUnread, screen, chatFolder, composerState.sending, openingChat) {
+        if (!openUnread || !preferences.onboardingComplete || screen == AppScreen.Onboarding || composerState.sending || openingChat != null) return@LaunchedEffect
+        if (pendingSharedBody != null || sendTo != null || (selectedThread != null && composerState.body.isNotEmpty() && draftStore == null)) {
+            statusMessage = context.getString(R.string.unread_widget_draft)
+            onUnreadConsumed()
+            return@LaunchedEffect
+        }
+        selectedThread = null
+        ActiveConversation.setOpen(null)
+        showDrafts = false
+        messageCollection = null
+        labelsOpen = false
+        chooseOrder = false
+        showThreadMenu = null
+        threadSelection = threadSelection.clear()
+        searchQuery = ""
+        screen = AppScreen.Main
+        selectedTab = MainTab.Chats
+        if (chatFolder != ChatFolder.All) {
+            chatFolder = ChatFolder.All
+            return@LaunchedEffect // Folder-keyed filters initialize on the next composition.
+        }
+        requestedLastSim = null
+        chosenLabelIds = emptySet()
+        threadListFilter = ThreadListFilter.Unread
+        onUnreadConsumed()
+    }
+
+    LaunchedEffect(openThreadId, shortcutIdentity, reminderTarget) {
         val id = openThreadId ?: return@LaunchedEffect
         if (!smsPermissionGranted || !preferences.onboardingComplete) {
             onThreadConsumed()
             return@LaunchedEffect
         }
-        val target = repository.loadLocalThreads().firstOrNull { it.id == id }
-            ?: repository.loadSpamThreads().firstOrNull { it.id == id }
-            ?: repository.loadArchivedThreads().firstOrNull { it.id == id }
-        if (target != null) {
-            openConversation(contactRepository.enrichThreads(listOf(target)).firstOrNull() ?: target)
+        if (reminderTarget != null && AppDatabase.getInstance(context).smsDao().reminderTarget(reminderTarget.id) != reminderTarget) {
+            statusMessage = context.getString(R.string.reminder_missing)
+            onThreadConsumed()
+            return@LaunchedEffect
+        }
+        val target = repository.loadLocalThread(id)
+        if (target != null && (shortcutIdentity == null || com.kheyr.sms.ConversationShortcut.identity(target.address) == shortcutIdentity)) {
+            openConversation(contactRepository.enrichThreads(listOf(target)).firstOrNull() ?: target, messageId = reminderTarget?.id)
+        } else if (shortcutIdentity != null) {
+            statusMessage = context.getString(R.string.shortcut_thread_missing)
         }
         onThreadConsumed()
     }
 
-    // "Message" from a contact card, the dialer, a web sms:/smsto: link, or our own copy-menu action
-    // lands here; open (or create) that recipient's conversation instead of dumping the user on the
-    // inbox, prefilling any shared body (B-12).
-    LaunchedEffect(sendTo) {
-        val request = sendTo ?: return@LaunchedEffect
-        if (!smsPermissionGranted || !preferences.onboardingComplete) {
-            onSendToConsumed()
-            return@LaunchedEffect
-        }
+    fun acceptSharedRequest(request: SendToRequest) {
+        chooseDraftRecipient = null
+        showDrafts = false
         val address = request.address
         if (address == null) {
-            // A bare "sms:" carries no recipient, so let the user pick one rather than do nothing.
+            threadSelection = threadSelection.clear()
+            selectedThread = null
+            ActiveConversation.setOpen(null)
+            pendingSharedBody = request.body
             newMessageQuery = ""
             screen = AppScreen.NewMessage
         } else {
-            openConversationForRecipient(NewMessageRecipient(displayName = "", address = address))
-            request.body?.let { body ->
-                composerState = composerReducer.reduce(composerState, SmsComposerEvent.BodyChanged(body))
-            }
+            openConversationForRecipient(NewMessageRecipient(displayName = "", address = address), request.body)
         }
         onSendToConsumed()
+    }
+
+    val canOpenSharedDraft = smsPermissionGranted && preferences.onboardingComplete && !composerState.sending
+    val hasDraftToReplace = (selectedThread != null && composerState.body.isNotBlank()) || pendingSharedBody != null
+    LaunchedEffect(sendTo, canOpenSharedDraft, hasDraftToReplace) {
+        if (sendTo != null && canOpenSharedDraft && !hasDraftToReplace) acceptSharedRequest(sendTo)
     }
 
     val showShellTopBar = screen != AppScreen.Onboarding && screen != AppScreen.Conversation && screen != AppScreen.NewMessage
@@ -735,13 +1018,43 @@ fun KheyrAppShell(
         statusMessage = null
     }
 
-    KheyrTheme(themePreference = themePreference) {
+    KheyrTheme(themePreference = themePreference, messageTextSize = messageTextSize, compactInbox = compactInbox) {
+        if (showAccountSignIn) AccountSignInDialog(
+            api = api,
+            onClose = { showAccountSignIn = false },
+            onSignedIn = { phone, tokens ->
+                preferences.saveSignedInAccount(phone, tokens.accessToken, tokens.refreshToken, tokens.deviceId)
+                showAccountSignIn = false
+                statusMessage = context.getString(R.string.account_sign_in_verified)
+            },
+        )
+        if (sendTo != null && canOpenSharedDraft && hasDraftToReplace) {
+            AlertDialog(
+                onDismissRequest = onSendToConsumed,
+                title = { Text(context.getString(R.string.share_replace_draft)) },
+                text = { Text(context.getString(if (pendingSharedBody != null || draftStore == null) {
+                    R.string.share_replace_unsaved
+                } else R.string.share_replace_explanation)) },
+                confirmButton = { TextButton(onClick = { acceptSharedRequest(sendTo) }) {
+                    Text(context.getString(R.string.share_use_new))
+                } },
+                dismissButton = { TextButton(onClick = onSendToConsumed) {
+                    Text(context.getString(R.string.share_keep_draft))
+                } },
+            )
+        }
         Scaffold(
             snackbarHost = {
-                KheyrSnackbarHost(
-                    hostState = snackbarHostState,
-                    modifier = Modifier.padding(bottom = 92.dp),
-                )
+                Column(Modifier.padding(bottom = 92.dp)) {
+                    UndoSendHost { item, restored ->
+                        if (selectedThread?.id == item.threadId && openingChat == null) {
+                            if (composerState.body.isEmpty() && chosenSendingSim == null && rememberedSendingSim == null &&
+                                sims.any { it.subscriptionId == item.simId }) chosenSendingSim = item.simId
+                            composerState = composerState.copy(body = restored, error = null, selectedSubscriptionId = resolvedComposerSim())
+                        }
+                    }
+                    KheyrSnackbarHost(hostState = snackbarHostState)
+                }
             },
             containerColor = Color.Transparent,
         ) {
@@ -754,60 +1067,32 @@ fun KheyrAppShell(
                             gate = gateState(),
                             // Sync uploads to an account, so the toggle stays unavailable until the
                             // phone number is verified (B-03).
-                            signedIn = preferences.authTokens().first != null,
-                            otpPhone = otpPhone,
-                            otpCode = otpCode,
+                            signedIn = signedIn,
                             appDarkTheme = darkTheme,
                             onStepChange = { onboardingStep = it },
-                            onOtpPhoneChange = { otpPhone = it },
-                            onOtpCodeChange = { otpCode = it },
                             onRequestDefault = { requestDefaultSmsRole() },
                             onRequestPermissions = { permissionLauncher.launch(requiredPermissions()) },
                             onOpenSettings = { openAppPermissionSettings() },
                             onSkipSync = { preferences.syncOptInSkipped = true; onboardingStep = 4 },
                             onEnableSync = { syncEnabled = true; preferences.saveSyncSettings(preferences.syncSettings().copy(enabled = true)); KheyrWorkerScheduler.scheduleAll(context, true); onboardingStep = 4 },
-                            onVerifyOtp = {
-                                scope.launch(Dispatchers.IO) {
-                                    // Persist tokens + device_id so every authenticated feature (sync, pairing,
-                                    // relay, logout) can authenticate. The verify response already registers an
-                                    // Android device server-side, so no separate registerDevice call is needed.
-                                    val tokens = api.verifyOtp(otpPhone, otpCode)
-                                    if (tokens != null) {
-                                        preferences.saveAuthTokens(tokens.accessToken, tokens.refreshToken)
-                                        preferences.userPhone = otpPhone
-                                        tokens.deviceId?.let { id ->
-                                            preferences.saveSyncSettings(preferences.syncSettings().copy(deviceId = id))
-                                        }
-                                    }
-                                    withContext(Dispatchers.Main) {
-                                        if (tokens != null || !ApiConfig.isConfigured) {
-                                            if (onboardingStep == 3) onboardingStep = 4
-                                            else onboardingStep = 3
-                                        }
-                                        else statusMessage = "OTP verification failed. Check code or configure API base URL."
-                                    }
-                                }
-                            },
-                            onRequestOtp = {
-                                scope.launch(Dispatchers.IO) {
-                                    val sent = api.requestOtp(otpPhone)
-                                    withContext(Dispatchers.Main) {
-                                        statusMessage = if (sent || !ApiConfig.isConfigured) "OTP sent (or configure ${ApiConfig.BASE_URL_PLACEHOLDER})" else "Failed to request OTP"
-                                    }
-                                }
-                            },
+                            onSignIn = { showAccountSignIn = true },
                             onFinish = { preferences.onboardingComplete = true; screen = AppScreen.Main; selectedTab = MainTab.Chats; refreshThreads() },
                         )
                         AppScreen.Main, AppScreen.NewMessage, AppScreen.Conversation -> {
                             if (screen == AppScreen.NewMessage) {
                                 NewMessageScreen(
                                     contacts = contacts,
+                                    loadRecentAddresses = if (smsPermissionGranted) repository::recentSentAddresses else null,
                                     loading = contactsLoading,
                                     hasPermission = contactsPermissionGranted,
                                     query = newMessageQuery,
                                     onQueryChange = { newMessageQuery = it },
                                     onRequestPermission = { permissionLauncher.launch(requiredPermissions()) },
-                                    onRecipientSelected = { openConversationForRecipient(it) },
+                                    onRecipientSelected = {
+                                        val source = chooseDraftRecipient
+                                        chooseDraftRecipient = null
+                                        openConversationForRecipient(it, pendingSharedBody, source)
+                                    },
                                     onNavigateBack = { navigateBack() },
                                 )
                             } else if (screen == AppScreen.Main && selectedTab != MainTab.Chats) {
@@ -827,8 +1112,11 @@ fun KheyrAppShell(
                                         listState = contactsListState,
                                     )
                                     MainTab.Settings -> SettingsListScreen(
-                                        onCategoryClick = {
-                                            settingsCategory = it
+                                        query = settingsQuery,
+                                        onQueryChange = { settingsQuery = it },
+                                        onCategoryClick = { category, topic ->
+                                            settingsCategory = category
+                                            settingsSearchTopic = topic
                                             screen = AppScreen.SettingsDetail
                                         },
                                     )
@@ -837,7 +1125,8 @@ fun KheyrAppShell(
                                         onThemeChange = { themePreference = it; preferences.themePreference = it },
                                         onHelpClick = { screen = AppScreen.Help },
                                         phoneNumber = preferences.userPhone,
-                                        signedIn = preferences.authTokens().first != null,
+                                        signedIn = signedIn,
+                                        onSignIn = { showAccountSignIn = true },
                                         onLogout = {
                                             scope.launch(Dispatchers.IO) {
                                                 api.logout()
@@ -903,22 +1192,27 @@ fun KheyrAppShell(
                             ) { pane ->
                                 when (pane) {
                                     InboxPane.List -> {
-                                        // Filter once per (threads, filter, query) change instead of allocating a
-                                        // new filtered list + SearchableThread per row on every recomposition
-                                        // (e.g. selection toggles or snackbar show/hide).
-                                        val visibleThreads = remember(threads, threadListFilter, searchQuery) {
-                                            threads.filter { thread ->
-                                                threadListFilter.matches(thread) &&
-                                                    threadSearchMatcher.matches(
-                                                        SearchableThread(thread.displayName, thread.address, thread.lastMessage),
-                                                        searchQuery,
-                                                    )
-                                            }
-                                        }
                                         ThreadFolderScreen(
                                         threads = visibleThreads,
+                                        contactsAvailable = contactsPermissionGranted,
+                                        order = conversationOrder,
+                                        manualPinOrder = manualPinOrder,
+                                        refreshing = manualRefreshing,
+                                        onRefresh = { syncDeviceInbox(true) },
+                                        labelFilter = {
+                                            SenderLabelFilter(labels.available, activeLabelIds, { ids ->
+                                                chosenLabelIds = ids
+                                                threadSelection = threadSelection.clear()
+                                            }, { labelAddress = null; labelsOpen = true })
+                                        },
                                         folder = chatFolder.toThreadFolder(),
                                         banner = {
+                                            if (chatFolder == ChatFolder.Pinned && searchQuery.isBlank() && !threadSelection.isSelectionMode &&
+                                                threads.count { it.isPinned && !it.isArchived && !it.isSpam } >= 2) {
+                                                TextButton(onClick = { arrangingPins = true }, modifier = Modifier.padding(horizontal = 12.dp)) {
+                                                    Text(androidx.compose.ui.res.stringResource(R.string.pin_arrange))
+                                                }
+                                            }
                                             // Losing the role or SMS permission after onboarding used to be a
                                             // dead end: the list just said "Grant SMS access" with no action (B-16).
                                             if (preferences.onboardingComplete && !accessBannerDismissed && (!isDefaultSms || !smsPermissionGranted)) {
@@ -932,15 +1226,39 @@ fun KheyrAppShell(
                                                 )
                                             }
                                         },
-                                        showFilters = chatFolder == ChatFolder.All,
+                                        folderThreadCount = scopedFolderThreads.size,
+                                        hidePreviews = hideInboxPreviews,
+                                        unreadThreadCount = remember(scopedFolderThreads) { scopedFolderThreads.count { it.unreadCount > 0 } },
+                                        needsReplyCount = remember(scopedFolderThreads) { scopedFolderThreads.count(ThreadListFilter.NeedsReply::matches) },
+                                        lastSim = lastSim,
+                                        onLastSimChange = {
+                                            if (requestedLastSim != it) threadSelection = threadSelection.clear()
+                                            requestedLastSim = it
+                                        },
                                         threadListFilter = threadListFilter,
-                                        onThreadListFilterChange = { threadListFilter = it },
+                                        onThreadListFilterChange = {
+                                            if (threadListFilter != it) threadSelection = threadSelection.clear()
+                                            threadListFilter = it
+                                        },
                                         searchQuery = searchQuery,
-                                        onSearchChange = { searchQuery = it },
+                                        historyDates = historyDates,
+                                        onHistoryDatesChange = {
+                                            historyDates = it
+                                            threadSelection = threadSelection.clear()
+                                        },
+                                        onSearchChange = {
+                                            if (searchQuery != it) threadSelection = threadSelection.clear()
+                                            searchQuery = it
+                                        },
                                         sims = sims,
                                         mapper = threadRowMapper,
                                         loading = threadsLoading,
                                         selectedThreadIds = threadSelection.selectedThreadIds,
+                                        loadHistory = repository::searchHistory,
+                                        onHistoryClick = { thread, messageId ->
+                                            if (threadSelection.isSelectionMode) threadSelection = threadSelection.toggle(thread.id)
+                                            else openConversation(thread, messageId = messageId)
+                                        },
                                         onThreadClick = { thread ->
                                             if (threadSelection.isSelectionMode) threadSelection = threadSelection.toggle(thread.id) else openConversation(thread)
                                         },
@@ -954,17 +1272,23 @@ fun KheyrAppShell(
                                                 threadSelection = threadSelection.select(thread.id)
                                             }
                                         },
+                                        onSwipeArchive = ::swipeConversation,
                                         listState = threadListState,
                                         searchFocusRequester = inboxSearchFocusRequester,
                                         onCompose = {
                                             newMessageQuery = ""
                                             screen = AppScreen.NewMessage
-                                            refreshContacts()
                                         },
                                         showFab = snackbarHostState.currentSnackbarData == null,
                                         emptyTitle = when {
                                             !smsPermissionGranted -> "SMS access needed"
                                             searchQuery.isNotBlank() -> "No results"
+                                            activeLabelIds.isNotEmpty() -> context.getString(R.string.label_empty)
+                                            lastSim != null -> context.getString(R.string.last_sim_empty)
+                                            threadListFilter == ThreadListFilter.Unread -> "No unread conversations"
+                                            threadListFilter == ThreadListFilter.Contacts -> "No conversations with contacts"
+                                            threadListFilter == ThreadListFilter.UnknownSenders -> context.getString(R.string.unknown_filter_empty)
+                                            threadListFilter == ThreadListFilter.NeedsReply -> context.getString(R.string.needs_reply_empty)
                                             chatFolder == ChatFolder.Spam -> "Spam is quiet"
                                             chatFolder == ChatFolder.Archived -> "Nothing archived"
                                             chatFolder == ChatFolder.Pinned -> "No pinned chats"
@@ -973,6 +1297,12 @@ fun KheyrAppShell(
                                         emptyMessage = when {
                                             !smsPermissionGranted -> "Allow Kheyr to read your messages so your conversations can show up here."
                                             searchQuery.isNotBlank() -> "No messages match “$searchQuery”."
+                                            activeLabelIds.isNotEmpty() -> context.getString(R.string.label_empty_detail)
+                                            lastSim != null -> context.getString(R.string.last_sim_empty_detail)
+                                            threadListFilter == ThreadListFilter.Unread -> "Conversations with unread messages in this folder will appear here."
+                                            threadListFilter == ThreadListFilter.Contacts -> "Conversations with saved contacts will appear here."
+                                            threadListFilter == ThreadListFilter.UnknownSenders -> context.getString(R.string.unknown_filter_description)
+                                            threadListFilter == ThreadListFilter.NeedsReply -> context.getString(R.string.needs_reply_description)
                                             chatFolder == ChatFolder.Spam -> "Messages that look like spam will be filed here, away from your inbox."
                                             chatFolder == ChatFolder.Archived -> "Conversations you archive to clear your inbox will live here."
                                             chatFolder == ChatFolder.Pinned -> "Pin the conversations you never want to lose."
@@ -981,16 +1311,21 @@ fun KheyrAppShell(
                                         emptyActionLabel = when {
                                             !smsPermissionGranted -> "Grant access"
                                             searchQuery.isNotBlank() -> "Clear search"
+                                            activeLabelIds.isNotEmpty() -> context.getString(R.string.label_all)
+                                            lastSim != null -> context.getString(R.string.last_sim_all)
+                                            threadListFilter != ThreadListFilter.All -> "Show all conversations"
                                             chatFolder == ChatFolder.All -> "Start a conversation"
                                             else -> "Back to inbox"
                                         },
                                         onEmptyAction = when {
                                             !smsPermissionGranted -> ({ permissionLauncher.launch(requiredPermissions()) })
                                             searchQuery.isNotBlank() -> ({ searchQuery = "" })
+                                            activeLabelIds.isNotEmpty() -> ({ chosenLabelIds = emptySet() })
+                                            lastSim != null -> ({ requestedLastSim = null })
+                                            threadListFilter != ThreadListFilter.All -> ({ threadListFilter = ThreadListFilter.All })
                                             chatFolder == ChatFolder.All -> ({
                                                 newMessageQuery = ""
                                                 screen = AppScreen.NewMessage
-                                                refreshContacts()
                                             })
                                             else -> ({ chatFolder = ChatFolder.All; refreshThreadsLocal() })
                                         },
@@ -999,24 +1334,95 @@ fun KheyrAppShell(
                                     is InboxPane.Chat -> (selectedThread ?: lastOpenedThread)?.takeIf { it.id == pane.threadId }?.let { thread ->
                                         // Map messages only when the thread/messages/sims change (not on every
                                         // composer keystroke); merge the live composer state with a cheap copy.
-                                        val screenModel = remember(thread, messages, sims) {
-                                            screenMapper.map(thread, messages, sims, SmsComposerState())
+                                        val chatDates = rememberConversationDates(chatCalendar, resumeNonce)
+                                        val screenModel = remember(thread, messages, sims, chatDates) {
+                                            screenMapper.map(thread, messages, sims, SmsComposerState(), chatDates)
                                         }.copy(composer = composerState)
+                                        fun updateDraftBody(body: String) {
+                                            if (selectedThread?.id != thread.id || openingChat != null) return
+                                            composerState = composerReducer.reduce(composerState, SmsComposerEvent.BodyChanged(body))
+                                            try {
+                                                draftStore?.save(thread.id, body, thread.address, thread.displayName)
+                                            } catch (_: SecurityException) {
+                                                draftStore = null
+                                                statusMessage = context.getString(R.string.draft_storage_unavailable)
+                                            }
+                                        }
                                         ConversationScreenContent(
+                                            toolbarHeight = chatToolbarHeight,
+                                            concealVerificationBubbles = concealVerificationBubbles,
                                             screen = screenModel,
+                                            chatDates = chatDates,
+                                            selectedMessageIds = selectedMessageIds,
+                                            onMessageSelectionChange = { if (thread.id == selectedThread?.id) selectedMessageIds = it },
+                                            onDeleteSelected = { captured ->
+                                                if (screen == AppScreen.Conversation && selectedThread?.id == thread.id && selectedMessageIds == captured) {
+                                                    selectedMessageIds = emptySet()
+                                                    scope.launch {
+                                                        try {
+                                                            val deleted = withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+                                                                repository.deleteSelectedConversationMessages(thread.id, captured)
+                                                            }
+                                                            if (!deleted) statusMessage = context.getString(R.string.delete_selected_sms_changed)
+                                                        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                                                        catch (_: Exception) { statusMessage = context.getString(R.string.delete_selected_sms_failed) }
+                                                        finally { refreshThreadsLocal() }
+                                                    }
+                                                }
+                                            },
+                                            recipient = thread.address,
+                                            confirmMultipart = confirmMultipartSms,
+                                            sendVia = resolvedComposerSim(thread),
+                                            rememberedSendingSim = rememberedSendingSim,
+                                            onRememberSim = { sim ->
+                                                if (selectedThread?.id == thread.id && (sim == null || sims.any { it.subscriptionId == sim })) {
+                                                    preferences.setConversationSim(thread.address, sim)
+                                                    rememberedSendingSim = sim
+                                                    chosenSendingSim = null
+                                                    composerState = composerState.copy(selectedSubscriptionId = resolvedComposerSim(thread), error = null)
+                                                }
+                                            },
                                             sims = sims,
                                             darkTheme = darkTheme,
                                             searchActive = conversationSearchActive,
+                                            historyTargetId = historyTargetId,
+                                            firstUnreadAtOpen = firstUnreadAtOpen,
+                                            datePickerOpen = conversationDatePickerOpen,
+                                            onDatePickerDismiss = { conversationDatePickerOpen = false },
                                             searchQuery = conversationSearchQuery,
                                             onSearchQueryChange = { conversationSearchQuery = it },
                                             matchingIds = conversationSearchMatcher.matchingIds(messages.map { SearchableMessage(it.id, it.body, it.address) }, conversationSearchQuery),
-                                            onBodyChange = { composerState = composerReducer.reduce(composerState, SmsComposerEvent.BodyChanged(it)) },
-                                            onSimSelected = { composerState = composerReducer.reduce(composerState, SmsComposerEvent.SubscriptionSelected(it)) },
-                                            onSend = {
+                                            onBodyChange = ::updateDraftBody,
+                                            onInsertText = { picked ->
+                                                if (!composerState.sending) updateDraftBody(appendDraftText(composerState.body, picked))
+                                            },
+                                            onSimSelected = {
+                                                if (selectedThread?.id == thread.id && sims.any { sim -> sim.subscriptionId == it }) {
+                                                    chosenSendingSim = it
+                                                    composerState = composerReducer.reduce(composerState, SmsComposerEvent.SubscriptionSelected(it))
+                                                }
+                                            },
+                                            onSchedule = {
+                                                if (selectedThread?.id != thread.id) return@ConversationScreenContent
+                                                val selectedSim = submissionSim(thread)
+                                                when {
+                                                    selectedSim == null || sims.none { it.subscriptionId == selectedSim } ->
+                                                        composerState = composerState.copy(error = ComposerError.MissingSimSelection)
+                                                    !isDefaultSms -> statusMessage = context.getString(R.string.schedule_role_required)
+                                                    composerState.body.isNotBlank() && !composerState.sending ->
+                                                        schedulingDraft = ScheduledMessage(thread.id, thread.address, selectedSim,
+                                                            composerState.body, System.currentTimeMillis() + 3_600_000L)
+                                                }
+                                            },
+                                            onSend = { checked ->
                                                 // Honor the SIM the user picked in the composer; only fall
                                                 // back to the resolver when nothing has been selected.
-                                                val subscriptionId = composerState.selectedSubscriptionId
-                                                    ?: resolvedComposerSim(thread)
+                                                val subscriptionId = submissionSim(thread)
+                                                if (composerState.sending || selectedThread?.id != thread.id) return@ConversationScreenContent
+                                                if (checked != null && !checked.stillMatches(thread.address, composerState.body, subscriptionId)) {
+                                                    statusMessage = context.getString(R.string.multipart_changed)
+                                                    return@ConversationScreenContent
+                                                }
                                                 if (subscriptionId == null) {
                                                     composerState = composerState.copy(error = ComposerError.MissingSimSelection)
                                                     return@ConversationScreenContent
@@ -1041,18 +1447,32 @@ fun KheyrAppShell(
                                                 }
                                                 composerState = state
                                                 val text = state.body.trim()
+                                                val submittedDraftStore = draftStore
+                                                if (undoSendEnabled) {
+                                                    scope.launch {
+                                                        val staged = withContext(Dispatchers.IO) {
+                                                            runCatching {
+                                                                submittedDraftStore?.queueUndoSend(thread.id, thread.address, subscriptionId, state.body,
+                                                                    System.currentTimeMillis()) { com.kheyr.sms.scheduled.ScheduledSmsAlarms.arm(context, it) } == true
+                                                            }.getOrDefault(false)
+                                                        }
+                                                        if (selectedThread?.id == thread.id) {
+                                                            val current = if (staged && composerState.body == state.body)
+                                                                submittedDraftStore?.read(thread.id) ?: state.body else composerState.body
+                                                            composerState = composerState.copy(body = current, sending = false,
+                                                                error = if (staged) null else ComposerError.SendFailed)
+                                                        }
+                                                        if (!staged) statusMessage = context.getString(R.string.undo_send_error)
+                                                    }
+                                                    return@ConversationScreenContent
+                                                }
                                                 scope.launch {
                                                     // Hoisted so the catch can resolve a row that was already persisted.
                                                     var persistedTelephonyId: Long? = null
                                                     try {
-                                                        val telephonyId = repository.persistOutgoing(thread.address, text, subscriptionId)
-                                                        persistedTelephonyId = telephonyId
-                                                        repository.markSending(telephonyId)
-                                                        repository.syncTelephonyMessagesByIds(listOf(telephonyId))
-                                                        sender.send(SmsSendRequest(thread.address, text, subscriptionId, telephonyId))
-                                                        composerState = composerReducer.reduce(state, SmsComposerEvent.SendCompleted)
-                                                        messages = repository.loadLocalMessages(thread.id)
-                                                        refreshThreadsLocal()
+                                                        sender.sendNew(repository, SmsSendRequest(thread.address, text, subscriptionId)) {
+                                                            persistedTelephonyId = it
+                                                        }
                                                     } catch (t: Exception) {
                                                         if (t is kotlinx.coroutines.CancellationException) throw t
                                                         // The row is already stored as "sending", but send() threw before the
@@ -1065,25 +1485,40 @@ fun KheyrAppShell(
                                                         }
                                                         // BodyChanged clears `error` but not `sending`, so without this the
                                                         // Send button stays disabled until the chat is reopened (B-09).
-                                                        composerState = composerReducer.reduce(composerState, SmsComposerEvent.SendFailed)
-                                                        messages = repository.loadLocalMessages(thread.id)
+                                                        if (selectedThread?.id == thread.id) {
+                                                            composerState = composerReducer.reduce(composerState, SmsComposerEvent.SendFailed)
+                                                        }
                                                         statusMessage = "Couldn't send the message. Make sure Kheyr is your default SMS app."
+                                                        val updated = repository.loadLocalMessages(thread.id)
+                                                        if (selectedThread?.id == thread.id) messages = updated
+                                                        return@launch
                                                     }
+                                                    completeSubmittedDraft(submittedDraftStore, thread.id, state.body)
+                                                    val updated = repository.loadLocalMessages(thread.id)
+                                                    if (selectedThread?.id == thread.id) messages = updated
+                                                    refreshThreadsLocal()
                                                 }
                                             },
                                             onRetry = { messageId ->
                                                 val message = messages.firstOrNull { it.id == messageId } ?: return@ConversationScreenContent
                                                 val telephonyId = message.telephonyId ?: return@ConversationScreenContent
+                                                val active = simRepository.activeSims()
+                                                sims = active
+                                                val retryVia = ComposerSimResolver.retry(active, message.simSlot, rememberedSendingSim, chosenSendingSim)
+                                                if (retryVia == null) {
+                                                    composerState = composerState.copy(error = ComposerError.MissingSimSelection)
+                                                    return@ConversationScreenContent
+                                                }
+                                                val retryDraft = composerState.body.takeIf { it.trim() == message.body }
+                                                val submittedDraftStore = draftStore
                                                 if (!isDefaultSms) {
                                                     statusMessage = "Set Kheyr as your default SMS app to send messages."
                                                     return@ConversationScreenContent
                                                 }
                                                 scope.launch {
                                                     try {
-                                                        repository.markSending(telephonyId)
-                                                        sender.send(SmsSendRequest(message.address, message.body, message.simSlot, telephonyId))
-                                                        repository.syncTelephonyMessagesByIds(listOf(telephonyId))
-                                                        messages = repository.loadLocalMessages(thread.id)
+                                                        repository.markSending(telephonyId, retryVia.takeIf { it != message.simSlot })
+                                                        sender.send(SmsSendRequest(message.address, message.body, retryVia, telephonyId))
                                                     } catch (t: Exception) {
                                                         if (t is kotlinx.coroutines.CancellationException) throw t
                                                         // send() throws on an undialable recipient or a revoked SEND_SMS;
@@ -1091,10 +1526,18 @@ fun KheyrAppShell(
                                                         // already moved the row out of Failed, so put it back: otherwise one
                                                         // failed retry turns a retryable message into a permanent "Sending".
                                                         runCatching { withContext(Dispatchers.IO) { repository.markFailed(telephonyId) } }
-                                                        composerState = composerReducer.reduce(composerState, SmsComposerEvent.SendFailed)
-                                                        messages = repository.loadLocalMessages(thread.id)
+                                                        if (selectedThread?.id == thread.id) {
+                                                            composerState = composerReducer.reduce(composerState, SmsComposerEvent.SendFailed)
+                                                        }
                                                         statusMessage = "Couldn't send the message. Make sure Kheyr is your default SMS app."
+                                                        val updated = repository.loadLocalMessages(thread.id)
+                                                        if (selectedThread?.id == thread.id) messages = updated
+                                                        return@launch
                                                     }
+                                                    retryDraft?.let { completeSubmittedDraft(submittedDraftStore, thread.id, it) }
+                                                    repository.syncTelephonyMessagesByIds(listOf(telephonyId))
+                                                    val updated = repository.loadLocalMessages(thread.id)
+                                                    if (selectedThread?.id == thread.id) messages = updated
                                                 }
                                             },
                                         )
@@ -1105,18 +1548,100 @@ fun KheyrAppShell(
                         }
                         AppScreen.SettingsDetail -> settingsCategory?.let { category ->
                             SettingsDetailScreen(
+                                searchTopic = settingsSearchTopic,
                                 category = category,
+                                onOpenStorageThread = { id ->
+                                    scope.launch {
+                                        val thread = repository.loadLocalThread(id)
+                                        if (thread != null && screen == AppScreen.SettingsDetail) {
+                                            openConversation(contactRepository.enrichThreads(listOf(thread)).firstOrNull() ?: thread)
+                                        }
+                                    }
+                                },
                                 notificationSettings = notificationSettings,
+                                resumeSignal = resumeNonce,
                                 themePreference = themePreference,
                                 syncEnabled = syncEnabled,
+                                backupUnmeteredOnly = backupUnmeteredOnly,
+                                onBackupUnmeteredOnlyChange = { enabled ->
+                                    preferences.backupUnmeteredOnly = enabled
+                                    backupUnmeteredOnly = enabled
+                                    KheyrWorkerScheduler.scheduleSync(context, syncEnabled)
+                                    scope.launch { KheyrWorkerScheduler.updateManualConstraints(context) }
+                                },
                                 // Sync uploads to an account; without one the toggle would start a
                                 // 15-minute worker that can never upload anything (B-03).
-                                signedIn = preferences.authTokens().first != null,
-                                defaultSub = preferences.defaultSubscriptionId,
+                                signedIn = signedIn,
+                                defaultSub = defaultSendingSim,
+                                onMessageTextSizeChange = { size ->
+                                    messageTextSize = size
+                                    preferences.messageTextSize = size
+                                },
+                                onCompactInboxChange = {
+                                    compactInbox = it
+                                    preferences.compactInbox = it
+                                },
+                                chatCalendar = chatCalendar,
+                                onChatCalendarChange = {
+                                    preferences.chatCalendar = it
+                                    chatCalendar = it
+                                },
+                                askForSendingSim = askForSendingSim,
+                                confirmMultipartSms = confirmMultipartSms,
+                                undoSendEnabled = undoSendEnabled,
+                                onUndoSendChange = { undoSendEnabled = it; preferences.undoSendEnabled = it },
+                                onConfirmMultipartChange = {
+                                    preferences.confirmMultipartSms = it
+                                    confirmMultipartSms = it
+                                },
                                 sims = sims,
                                 directMessagesEnabled = preferences.directMessagesEnabled,
-                                spamAutoDeleteDays = preferences.spamAutoDeleteDays,
-                                onNotificationChange = { notificationSettings = it; preferences.saveNotificationSettings(it) },
+                                screenPrivacy = screenPrivacy,
+                                reviewMessageLinks = reviewMessageLinks,
+                                onReviewLinksChange = { enabled ->
+                                    preferences.reviewMessageLinks = enabled
+                                    reviewMessageLinks = enabled
+                                },
+                                hideInboxPreviews = hideInboxPreviews,
+                                concealVerificationBubbles = concealVerificationBubbles,
+                                onConcealVerificationChange = {
+                                    preferences.concealVerificationBubbles = it
+                                    concealVerificationBubbles = it
+                                },
+                                onHideInboxPreviewsChange = { hide ->
+                                    preferences.hideInboxPreviews = hide
+                                    hideInboxPreviews = hide
+                                },
+                                blockedSenders = blockedSenders,
+                                onUnblockSender = { key ->
+                                    preferences.setBlockedSender(key, false)
+                                    blockedSenders = preferences.blockedSenders()
+                                },
+                                onScreenPrivacyChange = { enabled ->
+                                    onScreenPrivacyChange(enabled)
+                                    preferences.screenPrivacy = enabled
+                                    screenPrivacy = enabled
+                                },
+                                spamAutoDeleteDays = spamRetentionDays,
+                                loadCleanupPreview = repository::spamCleanupPreview,
+                                loadSpamSummary = repository::spamFolderSummary,
+                                onReviewSpam = {
+                                    threadSelection = threadSelection.clear()
+                                    searchQuery = ""
+                                    threadListFilter = ThreadListFilter.All
+                                    requestedLastSim = null
+                                    chatFolder = ChatFolder.Spam
+                                    selectedTab = MainTab.Chats
+                                    screen = AppScreen.Main
+                                },
+                                onNotificationChange = { updated ->
+                                    val previous = notificationSettings
+                                    notificationSettings = updated
+                                    preferences.saveNotificationSettings(updated)
+                                    if (previous.hideOnLockScreen != updated.hideOnLockScreen || previous.contentMode != updated.contentMode) {
+                                        IncomingSmsNotifications.updatePrivacy(context, updated)
+                                    }
+                                },
                                 onThemeChange = { themePreference = it; preferences.themePreference = it },
                                 onSyncChange = { enabled ->
                                     if (enabled && preferences.authTokens().first == null) {
@@ -1132,9 +1657,19 @@ fun KheyrAppShell(
                                         KheyrWorkerScheduler.scheduleAll(context, enabled)
                                     }
                                 },
-                                onDefaultSimChange = { preferences.defaultSubscriptionId = it },
+                                onDefaultSimChange = { choice ->
+                                    askForSendingSim = choice == null
+                                    preferences.askSimForNewConversations = askForSendingSim
+                                    if (choice != null) {
+                                        defaultSendingSim = choice
+                                        preferences.defaultSubscriptionId = choice
+                                    }
+                                },
                                 onDirectMessagesChange = { preferences.directMessagesEnabled = it },
-                                onSpamAutoDeleteChange = { preferences.spamAutoDeleteDays = it },
+                                onSpamAutoDeleteChange = {
+                                    preferences.spamAutoDeleteDays = it
+                                    spamRetentionDays = it
+                                },
                                 // Both used to run OkHttp straight from the click handler, i.e. on the
                                 // main thread, where every call fails with NetworkOnMainThreadException
                                 // and reported the wrong reason (B-11).
@@ -1150,21 +1685,10 @@ fun KheyrAppShell(
                                         }
                                     }
                                 },
-                                onExportCloudData = {
-                                    if (!ApiConfig.isConfigured) {
-                                        statusMessage = "Configure API base URL first"
-                                    } else {
-                                        scope.launch(Dispatchers.IO) {
-                                            val export = api.exportCloudData()
-                                            withContext(Dispatchers.Main) {
-                                                statusMessage = if (export != null) "Export requested" else "Export failed — check your connection"
-                                            }
-                                        }
-                                    }
-                                },
+                                onExportCloudData = exportCloudData,
                             )
                         }
-                        AppScreen.DesktopSync -> DesktopSyncScreen(api = api, onStatus = { statusMessage = it })
+                        AppScreen.DesktopSync -> DesktopSyncScreen(api = api, signedIn = signedIn, onStatus = { statusMessage = it })
                         AppScreen.Help -> HelpScreen()
                     }
                 }
@@ -1189,6 +1713,10 @@ fun KheyrAppShell(
                             settingsCategory = settingsCategory,
                             selectedCount = if (screen == AppScreen.Main && selectedTab == MainTab.Chats) threadSelection.selectedThreadIds.size else 0,
                             selectionPinLabel = if (selectedThreadsForAction().all { it.isPinned }) "Unpin" else "Pin",
+                            onSelectAll = if (searchQuery.isBlank() && threadSelection.selectedThreadIds.size < visibleThreadIds.size) ({
+                                threadSelectionOverflowExpanded = false
+                                threadSelection = threadSelection.selectAll(visibleThreadIds)
+                            }) else null,
                             chatsOverflowExpanded = chatsOverflowExpanded,
                             selectionOverflowExpanded = threadSelectionOverflowExpanded,
                             onChatsOverflowDismiss = { chatsOverflowExpanded = false },
@@ -1202,12 +1730,16 @@ fun KheyrAppShell(
                             },
                             onOverflowAction = { action ->
                                 when (action) {
+                                    ChatsOverflowAction.Drafts -> showDrafts = true
+                                    ChatsOverflowAction.SavedMessages -> messageCollection = MessageCollection.Saved
+                                    ChatsOverflowAction.FailedMessages -> messageCollection = MessageCollection.Failed
+                                    ChatsOverflowAction.Sort -> chooseOrder = true
+                                    ChatsOverflowAction.Refresh -> syncDeviceInbox(true)
                                     ChatsOverflowAction.DesktopSync -> screen = AppScreen.DesktopSync
                                     ChatsOverflowAction.HelpFeedback -> screen = AppScreen.Help
                                     ChatsOverflowAction.Compose -> {
                                         newMessageQuery = ""
                                         screen = AppScreen.NewMessage
-                                        refreshContacts()
                                     }
                                 }
                             },
@@ -1240,12 +1772,17 @@ fun KheyrAppShell(
                         ) {
                             ConversationTopBar(
                                 thread = thread,
+                                senderLabel = labels.assignedName(thread.address),
+                                onEditLabel = { labelAddress = thread.address; labelsOpen = true },
                                 headerSubtitle = header.subtitle,
                                 // An alphanumeric sender ("VERIFY") has nothing to dial (B-34).
                                 callEnabled = header.callEnabled,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().onSizeChanged { size ->
+                                    chatToolbarHeight = with(toolbarDensity) { size.height.toDp() }
+                                },
                                 onNavigateBack = { navigateBack() },
                                 onSearchToggle = { conversationSearchActive = !conversationSearchActive },
+                                onDatePickerOpen = if (messages.size > 1) ({ conversationDatePickerOpen = true }) else null,
                                 onCall = {
                                     val uri = Uri.parse("tel:${thread.address}")
                                     context.startActivity(Intent(Intent.ACTION_DIAL, uri))
@@ -1300,16 +1837,153 @@ fun KheyrAppShell(
             }
         }
 
+        if (labelsOpen) SenderLabelsDialog(labelAddress, labels, labelDao) { labelsOpen = false }
+        if (arrangingPins && screen == AppScreen.Main && chatFolder == ChatFolder.Pinned) {
+            val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+            val initial = remember(threads, conversationOrder, manualPinOrder, locale) {
+                com.kheyr.sms.domain.ThreadSorter.sortGroup(threads.filter { it.isPinned && !it.isArchived && !it.isSpam },
+                    if (manualPinOrder) com.kheyr.sms.domain.ConversationOrder.Latest else conversationOrder, locale, true)
+            }
+            PinOrderDialog(initial, manualPinOrder, repository::savePinOrder, onSaved = { manual ->
+                manualPinOrder = manual
+                preferences.manualPinOrder = manual
+                arrangingPins = false
+                refreshThreadsLocal()
+            }, dismiss = { arrangingPins = false })
+        }
+        if (chooseOrder && screen == AppScreen.Main) {
+            ConversationOrderDialog(conversationOrder, onDismiss = { chooseOrder = false }) { selected ->
+                chooseOrder = false
+                if (selected != conversationOrder) {
+                    conversationOrder = selected
+                    preferences.conversationOrder = selected
+                    if (searchQuery.isBlank()) scope.launch { threadListState.scrollToItem(0) }
+                }
+            }
+        }
+        if (showDrafts && screen == AppScreen.Main) {
+            ConversationDraftList(app, repository, hideInboxPreviews, onDismiss = { showDrafts = false }, onOpen = { draft ->
+                showDrafts = false
+                if (draft.address.isBlank()) {
+                    chooseDraftRecipient = draft.threadId
+                    pendingSharedBody = null
+                    newMessageQuery = ""
+                    screen = AppScreen.NewMessage
+                } else {
+                    val thread = threads.firstOrNull { it.id == draft.threadId } ?: SmsThread(
+                        id = draft.threadId, address = draft.address, displayName = draft.displayName.ifBlank { draft.address },
+                        lastMessage = "", lastMessageAt = Instant.ofEpochMilli(draft.updated),
+                    )
+                    openConversation(thread)
+                }
+            })
+        }
+        messageCollection?.takeIf { screen == AppScreen.Main }?.let { collection ->
+            MessageCollectionDialog(collection, hideInboxPreviews, onDismiss = { messageCollection = null }, onOpen = { item ->
+                messageCollection = null
+                val thread = threads.firstOrNull { it.id == item.threadId } ?: SmsThread(
+                    id = item.threadId, address = item.address, displayName = item.displayName,
+                    lastMessage = "", lastMessageAt = item.timestamp, simSlot = item.simSlot,
+                )
+                openConversation(thread, messageId = item.id)
+            })
+        }
+        bulkDeleteCandidates?.let { candidates ->
+            BulkDeleteConfirmation(
+                candidates = candidates,
+                visibleSelection = threadSelection.selectedThreadIds.intersect(visibleThreadIds),
+                loadTargets = {
+                    val messagesToDelete = repository.captureMessageIds(candidates)
+                    val conversationIds = messagesToDelete.mapTo(mutableSetOf()) { it.threadId }
+                    val drafts = conversationIds.mapNotNull { id -> draftAtDeletion(id)?.let { id to it } }.toMap()
+                    BulkDeleteTargets(conversationIds, messagesToDelete.map { it.id }, drafts)
+                },
+                onDismiss = { bulkDeleteCandidates = null },
+                onConfirm = { captured ->
+                    bulkDeleteCandidates = null
+                    if (captured.threads == threadSelection.selectedThreadIds.intersect(visibleThreadIds)) {
+                        threadSelection = threadSelection.clear()
+                        scope.launch {
+                            try {
+                                withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+                                    for (ids in captured.messages.chunked(500)) repository.deleteMessagesByIds(ids)
+                                    captured.drafts.forEach { (id, body) -> app.conversationDrafts.clearSubmitted(id, body) }
+                                }
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                            catch (_: Exception) { statusMessage = context.getString(R.string.bulk_delete_failed) }
+                            finally { refreshThreadsLocal() }
+                        }
+                    }
+                },
+            )
+        }
+
+        if (openScheduleReview && preferences.onboardingComplete && screen != AppScreen.Onboarding) {
+            ScheduledOutboxButton(openFromNotification = true, onDismiss = onScheduleReviewDismissed)
+        }
+        schedulingDraft?.let { scheduled ->
+            ScheduleMessageEditor(scheduled, false, onDismiss = { schedulingDraft = null }, onSaved = {
+                completeSubmittedDraft(draftStore, scheduled.threadId, scheduled.body)
+                schedulingDraft = null
+                statusMessage = context.getString(R.string.schedule_saved)
+            })
+        }
+
         showThreadMenu?.let { thread ->
             val folder = chatFolder.toThreadFolder()
+            val contactNumber = remember(thread.address) { PhoneNumberNormalizer.dialableAddress(thread.address, minDigits = 3) }
+            var unknownSender by remember(thread.address, contactsPermissionGranted) { mutableStateOf(false) }
+            LaunchedEffect(thread.address, contactsPermissionGranted) {
+                if (contactNumber != null && contactsPermissionGranted) {
+                    unknownSender = try {
+                        contactRepository.lookupProfile(thread.address) == null
+                    } catch (_: SecurityException) {
+                        false
+                    }
+                }
+            }
             ThreadActionDialog(
                 thread = thread,
+                onSenderLabel = { showThreadMenu = null; labelAddress = thread.address; labelsOpen = true },
                 blocked = preferences.isBlockedSender(thread.address),
+                promotionsSilent = preferences.silencesPromotions(thread.address),
+                snoozeUntil = preferences.activeSnoozeUntil(thread.id),
+                onSnoozeChanged = { until ->
+                    preferences.setSnoozeUntil(thread.id, until)
+                    showThreadMenu = null
+                    threadSelection = threadSelection.clear()
+                    statusMessage = context.getString(if (until == null) R.string.snooze_removed else R.string.snooze_saved)
+                },
+                onTogglePromotions = {
+                    val enabled = !preferences.silencesPromotions(thread.address)
+                    preferences.setSilencePromotions(thread.address, enabled)
+                    showThreadMenu = null
+                    threadSelection = threadSelection.clear()
+                    statusMessage = context.getString(if (enabled) R.string.promotions_now_silent else R.string.promotions_sound_restored)
+                },
                 onDismiss = { showThreadMenu = null },
+                onAddContact = if (unknownSender && contactNumber != null) ({
+                    val insert = Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI)
+                        .putExtra(ContactsContract.Intents.Insert.PHONE, contactNumber)
+                        .putExtra("finishActivityOnSaveCompleted", true)
+                    try {
+                        addContactLauncher.launch(insert)
+                        showThreadMenu = null
+                        threadSelection = threadSelection.clear()
+                    } catch (_: ActivityNotFoundException) {
+                        statusMessage = context.getString(R.string.contact_editor_unavailable)
+                    }
+                }) else null,
+                onExport = {
+                    showThreadMenu = null
+                    threadSelection = threadSelection.clear()
+                    exportConversation(thread.id)
+                },
                 onToggleBlock = {
                     // The notifier already suppresses blocked senders; nothing ever wrote the set (B-19).
                     val blocked = !preferences.isBlockedSender(thread.address)
                     preferences.setBlockedSender(thread.address, blocked)
+                    blockedSenders = preferences.blockedSenders()
                     showThreadMenu = null
                     threadSelection = threadSelection.clear()
                     statusMessage = if (blocked) {
@@ -1318,9 +1992,13 @@ fun KheyrAppShell(
                         "Notifications from ${thread.address} are allowed again"
                     }
                 },
-                onAction = { action ->
+                onAction = action@{ action ->
                     showThreadMenu = null
                     threadSelection = threadSelection.clear()
+                    if (action == ThreadBulkAction.Archive || action == ThreadBulkAction.Delete || action == ThreadBulkAction.MarkSpam) {
+                        archiveUndoTickets.remove(thread.id)
+                    }
+                    if (action == ThreadBulkAction.MarkUnread && thread.id !in visibleThreadIds) return@action
                     if (action == ThreadBulkAction.Delete) {
                         deleteThreadWithUndo(thread)
                     } else {
@@ -1329,6 +2007,10 @@ fun KheyrAppShell(
                         scope.launch {
                             when (action) {
                                 ThreadBulkAction.MarkRead -> repository.markThreadRead(thread.id)
+                                ThreadBulkAction.MarkUnread -> {
+                                    if (!repository.markThreadUnread(thread.id)) statusMessage = context.getString(R.string.thread_unread_no_change)
+                                    refreshThreadsLocal()
+                                }
                                 ThreadBulkAction.Archive -> repository.updateArchived(thread.id, !thread.isArchived)
                                 ThreadBulkAction.MarkSpam -> repository.updateSpam(thread.id, !thread.isSpam)
                                 ThreadBulkAction.Mute -> repository.updateMuted(thread.id, !thread.isMuted)
@@ -1437,15 +2119,17 @@ private fun AccessRecoveryBanner(
  * changes neither the default-SMS role nor any permission, so replaying onboarding would be a
  * pointless dead end (B-20). Clearing initialBackfillDone makes a later sign-in backfill again.
  */
-private fun clearLocalSession(context: android.content.Context, preferences: AppPreferences) {
+private suspend fun clearLocalSession(context: android.content.Context, preferences: AppPreferences) {
     preferences.clearAuthTokens()
     preferences.userPhone = null
-    preferences.saveSyncSettings(preferences.syncSettings().copy(enabled = false, deviceId = null))
+    preferences.saveSyncSettings(com.kheyr.sms.sync.SyncSettings())
     preferences.initialBackfillDone = false
     preferences.saveSyncCursor(null)
     // The queue holds plaintext bodies queued by the account that is signing out. Leaving them would
     // upload one person's messages under whoever signs in next on this device.
-    runCatching { AppDatabase.getInstance(context).syncQueueDao().deleteAll() }
+    com.kheyr.sms.worker.BackupRuns.exclusive {
+        runCatching { AppDatabase.getInstance(context).syncQueueDao().deleteAll() }
+    }
 }
 
 /** Launches an intent, ignoring the case where no app can handle it (avoids ActivityNotFoundException crashes). */
@@ -1461,10 +2145,12 @@ private fun requiredPermissions(): Array<String> = buildList {
 
 internal fun formatMessageTime(instant: Instant): String = JalaliDateFormatter.format(instant)
 
-internal fun threadListFilterLabel(filter: ThreadListFilter): String = when (filter) {
+@Composable internal fun threadListFilterLabel(filter: ThreadListFilter): String = when (filter) {
     ThreadListFilter.All -> "All"
     ThreadListFilter.Unread -> "Unread"
-    ThreadListFilter.Contacts -> "Contacts"
+    ThreadListFilter.NeedsReply -> androidx.compose.ui.res.stringResource(R.string.needs_reply_filter)
+    ThreadListFilter.Contacts -> androidx.compose.ui.res.stringResource(R.string.app_nav_contacts)
+    ThreadListFilter.UnknownSenders -> androidx.compose.ui.res.stringResource(R.string.unknown_filter)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1476,6 +2162,7 @@ private fun ShellTopAppBar(
     settingsCategory: SettingsCategory?,
     selectedCount: Int,
     selectionPinLabel: String,
+    onSelectAll: (() -> Unit)?,
     chatsOverflowExpanded: Boolean,
     selectionOverflowExpanded: Boolean,
     onChatsOverflowDismiss: () -> Unit,
@@ -1499,9 +2186,7 @@ private fun ShellTopAppBar(
         screen == AppScreen.Help -> "Help & feedback"
         screen == AppScreen.Main -> when (selectedTab) {
             MainTab.Chats -> "Kheyr"
-            MainTab.Contacts -> "Contacts"
-            MainTab.Settings -> "Settings"
-            MainTab.Profile -> "Profile"
+            MainTab.Contacts, MainTab.Settings, MainTab.Profile -> selectedTab.localizedTitle()
         }
         else -> "Kheyr"
     }
@@ -1596,6 +2281,12 @@ private fun ShellTopAppBar(
                         expanded = selectionOverflowExpanded,
                         onDismissRequest = onSelectionOverflowDismiss,
                     ) {
+                        if (onSelectAll != null) {
+                            DropdownMenuItem(
+                                text = { Text(androidx.compose.ui.res.stringResource(R.string.select_all_conversations)) },
+                                onClick = onSelectAll,
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text(selectionPinLabel) },
                             leadingIcon = { Icon(KheyrIcons.Pin, contentDescription = null) },
@@ -1605,6 +2296,10 @@ private fun ShellTopAppBar(
                             text = { Text("Mark read") },
                             leadingIcon = { Icon(Icons.Default.Check, contentDescription = null) },
                             onClick = { onSelectionAction(ThreadBulkAction.MarkRead) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(androidx.compose.ui.res.stringResource(R.string.thread_mark_unread)) },
+                            onClick = { onSelectionAction(ThreadBulkAction.MarkUnread) },
                         )
                         DropdownMenuItem(
                             text = { Text("Mark spam") },
@@ -1619,6 +2314,7 @@ private fun ShellTopAppBar(
                     }
                 }
             } else if (screen == AppScreen.Main && selectedTab == MainTab.Chats) {
+                ScheduledOutboxButton()
                 KheyrIconButton(
                     icon = Icons.Default.Search,
                     contentDescription = "Search conversations",
@@ -1675,10 +2371,22 @@ private fun ShellTopAppBar(
                         )
                         MainNavigationModel.overflowActions().forEach { action ->
                             DropdownMenuItem(
-                                text = { Text(action.title) },
+                                text = { Text(when (action) {
+                                    ChatsOverflowAction.Drafts -> androidx.compose.ui.res.stringResource(R.string.conversation_drafts)
+                                    ChatsOverflowAction.SavedMessages -> androidx.compose.ui.res.stringResource(R.string.saved_messages)
+                                    ChatsOverflowAction.FailedMessages -> androidx.compose.ui.res.stringResource(R.string.failed_messages)
+                                    ChatsOverflowAction.Sort -> androidx.compose.ui.res.stringResource(R.string.sort_conversations)
+                                    ChatsOverflowAction.Refresh -> androidx.compose.ui.res.stringResource(R.string.inbox_refresh)
+                                    else -> action.title
+                                }) },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = when (action) {
+                                            ChatsOverflowAction.Drafts -> KheyrIcons.Compose
+                                            ChatsOverflowAction.SavedMessages -> Icons.Default.Star
+                                            ChatsOverflowAction.FailedMessages -> Icons.Default.Warning
+                                            ChatsOverflowAction.Sort -> KheyrIcons.ArrowDown
+                                            ChatsOverflowAction.Refresh -> Icons.Default.Refresh
                                             ChatsOverflowAction.DesktopSync -> KheyrIcons.Monitor
                                             ChatsOverflowAction.HelpFeedback -> KheyrIcons.Help
                                             ChatsOverflowAction.Compose -> KheyrIcons.Compose

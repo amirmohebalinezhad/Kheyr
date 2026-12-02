@@ -1,0 +1,13 @@
+<resources>
+    <string name="choose_number_for_contact">Choose a number for %1$s</string>
+    <string name="contact_default_number">Default</string>
+    <plurals name="contact_number_summary">
+        <item quantity="one">%1$s · %2$d number</item>
+        <item quantity="other">%1$s · %2$d numbers</item>
+    </plurals>
+    <string name="contact_jump_letter">Jump to letter</string>
+    <plurals name="contact_count">
+        <item quantity="one">%d contact</item>
+        <item quantity="other">%d contacts</item>
+    </plurals>
+</resources>

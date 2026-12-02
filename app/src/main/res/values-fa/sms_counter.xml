@@ -1,0 +1,7 @@
+<resources>
+    <string name="sms_part_counter">%1$d پیامک</string>
+    <plurals name="sms_part_counter_remaining">
+        <item quantity="one">%1$d پیامک · %2$d واحد باقی‌مانده</item>
+        <item quantity="other">%1$d پیامک · %2$d واحد باقی‌مانده</item>
+    </plurals>
+</resources>

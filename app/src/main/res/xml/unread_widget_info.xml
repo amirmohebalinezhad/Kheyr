@@ -1,0 +1,7 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:initialLayout="@layout/unread_widget"
+    android:description="@string/unread_widget_description"
+    android:previewImage="@drawable/ic_kheyr_mark"
+    android:minWidth="50dp" android:minHeight="50dp"
+    android:targetCellWidth="1" android:targetCellHeight="1"
+    android:resizeMode="horizontal|vertical" android:updatePeriodMillis="0" android:widgetCategory="home_screen" />

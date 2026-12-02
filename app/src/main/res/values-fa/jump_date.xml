@@ -1,0 +1,5 @@
+<resources>
+    <string name="jump_date">رفتن به تاریخ</string>
+    <string name="jump_choose_month">انتخاب ماه دیگر</string>
+    <string name="jump_no_days">در این نتایج تاریخی وجود ندارد.</string>
+</resources>

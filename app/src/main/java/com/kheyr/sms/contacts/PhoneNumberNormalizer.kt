@@ -1,6 +1,20 @@
 package com.kheyr.sms.contacts
 
+import com.kheyr.sms.util.DigitNormalizer
+
 object PhoneNumberNormalizer {
+    private val dialablePattern = Regex("""\+?(?:[0-9]|\([0-9]+\))(?:[\p{Zs}.-]?(?:[0-9]|\([0-9]+\)))*""")
+
+    // Carrier short codes and bulk messaging lines can be shorter or longer than a local mobile number.
+    fun supportsSmsReply(address: String): Boolean = dialablePattern.matches(DigitNormalizer.toAsciiDigits(address.trim()))
+
+    fun dialableAddress(input: String, minDigits: Int = 7): String? {
+        val ascii = DigitNormalizer.toAsciiDigits(input.trim())
+        val digits = ascii.filter(Char::isDigit)
+        if (digits.length !in minDigits..15 || !dialablePattern.matches(ascii)) return null
+        return if (ascii.startsWith('+')) "+$digits" else digits
+    }
+
     /**
      * Alphanumeric sender IDs (e.g. "VERIFY", "Chase", "ICICIB") are used by banks/OTP services and
      * are not phone numbers. Digit-stripping them collapses every one to "" and makes unrelated
@@ -10,7 +24,7 @@ object PhoneNumberNormalizer {
 
     fun normalize(phone: String): String {
         if (isAlphanumericSender(phone)) return phone.trim()
-        return phone.filter { it.isDigit() || it == '+' }
+        return DigitNormalizer.toAsciiDigits(phone).filter { it.isDigit() || it == '+' }
     }
 
     fun matchKey(phone: String): String {

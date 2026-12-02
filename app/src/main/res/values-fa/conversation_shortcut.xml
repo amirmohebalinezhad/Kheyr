@@ -1,0 +1,5 @@
+<resources>
+    <string name="shortcut_pin_thread">افزودن گفتگو به صفحهٔ اصلی گوشی</string>
+    <string name="shortcut_pin_unavailable">لانچر نتوانست این میان‌بر را اضافه کند.</string>
+    <string name="shortcut_thread_missing">گفتگوی مربوط به این میان‌بر دیگر در دسترس نیست.</string>
+</resources>

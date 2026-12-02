@@ -3,6 +3,7 @@ package com.kheyr.sms.contacts
 import android.Manifest
 import android.app.Application
 import android.content.Context
+import android.provider.ContactsContract.CommonDataKinds.Phone
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -15,6 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.fakes.RoboCursor
 
 @RunWith(RobolectricTestRunner::class)
 class ContactProfileLookupTest {
@@ -65,7 +67,12 @@ class ContactProfileLookupTest {
         ContactRepository(context).invalidateCache()
         assertFalse(ContactRepository.isContactCacheWarm())
 
-        ContactRepository(context).lookupProfile("+14155551234")
+        val phoneRows = RoboCursor().apply {
+            setColumnNames(listOf(Phone.CONTACT_ID, Phone.DISPLAY_NAME, Phone.NUMBER))
+            setResults(arrayOf(arrayOf<Any>(1L, "Alice", "+14155551234")))
+        }
+        shadowOf(context.contentResolver).setCursor(Phone.CONTENT_URI, phoneRows)
+        assertEquals("Alice", ContactRepository(context).lookupProfile("+14155551234")?.displayName)
         // A second, independently constructed repository sees the cache the first one built.
         assertTrue(ContactRepository.isContactCacheWarm())
 

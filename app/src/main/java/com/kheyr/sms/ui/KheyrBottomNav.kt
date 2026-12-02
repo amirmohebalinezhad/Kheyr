@@ -35,10 +35,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 /**
@@ -67,12 +65,7 @@ fun KheyrBottomNav(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val itemWidth = (maxWidth - 8.dp) / tabs.size
             val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
-            val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-            val targetOffset = if (rtl) {
-                maxWidth - itemWidth * (selectedIndex + 1) - 4.dp
-            } else {
-                itemWidth * selectedIndex + 4.dp
-            }
+            val targetOffset = itemWidth * selectedIndex + 4.dp
             val offset by animateDpAsState(
                 targetValue = targetOffset,
                 animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
@@ -121,7 +114,7 @@ fun KheyrBottomNav(
                             ) {
                                 Icon(
                                     imageVector = tabIcon(tab),
-                                    contentDescription = tab.title,
+                                    contentDescription = null,
                                     tint = contentColor,
                                     modifier = Modifier
                                         .size(21.dp)
@@ -131,7 +124,7 @@ fun KheyrBottomNav(
                                         },
                                 )
                                 Text(
-                                    text = tab.title,
+                                    text = tab.localizedTitle(),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = contentColor,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
@@ -144,6 +137,14 @@ fun KheyrBottomNav(
         }
     }
 }
+
+@Composable
+internal fun MainTab.localizedTitle(): String = androidx.compose.ui.res.stringResource(when (this) {
+    MainTab.Chats -> com.kheyr.sms.R.string.app_nav_chats
+    MainTab.Contacts -> com.kheyr.sms.R.string.app_nav_contacts
+    MainTab.Settings -> com.kheyr.sms.R.string.app_nav_settings
+    MainTab.Profile -> com.kheyr.sms.R.string.app_nav_profile
+})
 
 private fun tabIcon(tab: MainTab): ImageVector = when (tab) {
     MainTab.Chats -> KheyrIcons.Chat

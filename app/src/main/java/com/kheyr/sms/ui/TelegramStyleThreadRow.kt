@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -29,16 +31,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kheyr.sms.R
+import com.kheyr.sms.conversation.DraftIndicator
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TelegramStyleThreadRow(
     title: String,
-    preview: String,
+    preview: String?,
     timeLabel: String,
     photoUri: Uri?,
     unreadBadge: String?,
@@ -46,12 +57,18 @@ fun TelegramStyleThreadRow(
     showMuted: Boolean,
     simBadge: String?,
     showSpamBadge: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onClick: (() -> Unit)?,
+    onLongClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
+    draft: DraftIndicator? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val compact = LocalCompactInbox.current
+    val avatarSize = if (compact) 40.dp else 52.dp
+    val sidePadding = if (compact) 16.dp else 20.dp
+    val verticalPadding = if (compact) 4.dp else 11.dp
+    val avatarSpacing = if (compact) 10.dp else 14.dp
     val unread = unreadBadge != null
     val background by animateColorAsState(
         targetValue = if (selected) scheme.primary.copy(alpha = 0.09f) else Color.Transparent,
@@ -63,16 +80,17 @@ fun TelegramStyleThreadRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(background)
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-                .padding(start = 20.dp, end = 20.dp, top = 11.dp, bottom = 11.dp),
+                .then(if (onClick == null) Modifier else Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick))
+                .heightIn(min = 48.dp)
+                .padding(horizontal = sidePadding, vertical = verticalPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(avatarSpacing),
         ) {
             Box(contentAlignment = Alignment.BottomEnd) {
                 ContactAvatar(
                     displayName = title,
                     photoUri = photoUri,
-                    size = 52.dp,
+                    size = avatarSize,
                 )
                 if (selected) {
                     Surface(shape = CircleShape, color = scheme.primary) {
@@ -87,7 +105,7 @@ fun TelegramStyleThreadRow(
             }
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 3.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -105,6 +123,10 @@ fun TelegramStyleThreadRow(
                     )
                     Text(
                         text = timeLabel,
+                        modifier = if (draft == null) Modifier else {
+                            val label = stringResource(R.string.draft_last_message_time, timeLabel)
+                            Modifier.clearAndSetSemantics { text = AnnotatedString(label) }
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = if (unread) scheme.primary else scheme.onSurfaceVariant.copy(alpha = 0.85f),
                         fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium,
@@ -135,7 +157,20 @@ fun TelegramStyleThreadRow(
                     if (showSpamBadge) {
                         SpamPill()
                     }
-                    Text(
+                    if (draft != null) {
+                        val marker = stringResource(R.string.draft_row_marker)
+                        Text(
+                            text = buildAnnotatedString {
+                                withStyle(SpanStyle(color = scheme.primary, fontWeight = FontWeight.SemiBold)) { append(marker) }
+                                draft.snippet?.let { append(" · "); append(it) }
+                            },
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                            color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else if (preview == null) {
+                        Spacer(Modifier.weight(1f))
+                    } else Text(
                         text = preview,
                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
                         color = if (unread) scheme.onSurface.copy(alpha = 0.82f) else scheme.onSurfaceVariant,
@@ -150,7 +185,7 @@ fun TelegramStyleThreadRow(
             }
         }
         HorizontalDivider(
-            modifier = Modifier.padding(start = 86.dp, end = 20.dp),
+            modifier = Modifier.padding(start = sidePadding + avatarSize + avatarSpacing, end = sidePadding),
             thickness = 0.6.dp,
             color = scheme.outlineVariant.copy(alpha = if (selected) 0f else 0.45f),
         )

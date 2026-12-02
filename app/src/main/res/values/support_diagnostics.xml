@@ -1,0 +1,11 @@
+<resources>
+    <string name="support_diag_title">Support diagnostics</string>
+    <string name="support_diag_summary">Preview app version, SMS access, SIM count and notification status</string>
+    <string name="support_diag_yes">Yes</string>
+    <string name="support_diag_no">No</string>
+    <string name="support_diag_unknown">Unavailable</string>
+    <string name="support_diag_copy">Copy report</string>
+    <string name="support_diag_loading">Checking device settings…</string>
+    <string name="support_diag_unavailable">Could not read the app’s current access settings.</string>
+    <string name="support_diag_report">Kheyr %1$s · Android API %2$d\nDefault SMS app: %3$s\nRead SMS allowed: %4$s\nReceive SMS allowed: %5$s\nSend SMS allowed: %6$s\nApp notifications allowed: %7$s\nActive SIM count: %8$s</string>
+</resources>

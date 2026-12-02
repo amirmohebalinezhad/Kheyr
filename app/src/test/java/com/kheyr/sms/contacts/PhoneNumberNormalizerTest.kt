@@ -6,6 +6,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PhoneNumberNormalizerTest {
+    @Test fun contactEditorAcceptsFormattedNumbersAndShortNumericSenders() {
+        assertEquals("+989123456789", PhoneNumberNormalizer.dialableAddress("+۹۸ (۹۱۲) ۳۴۵-۶۷۸۹", minDigits = 3))
+        assertEquals("123", PhoneNumberNormalizer.dialableAddress("١٢٣", minDigits = 3))
+        assertEquals(null, PhoneNumberNormalizer.dialableAddress("BANK1234", minDigits = 3))
+        assertEquals(null, PhoneNumberNormalizer.dialableAddress("91+1234567", minDigits = 3))
+    }
+
     @Test
     fun alphanumericSenderIdIsKeptIntactNotStrippedToBlank() {
         // Regression: digit-stripping collapsed every alphanumeric sender ID to "".

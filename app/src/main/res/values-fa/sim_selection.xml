@@ -1,0 +1,4 @@
+<resources>
+    <string name="sim_ask_title">انتخاب سیم‌کارت برای هر گفتگوی جدید</string>
+    <string name="sim_ask_description">اگر گفتگو سیم‌کارت فعالی ندارد، پیش از ارسال سیم‌کارت را انتخاب کنید.</string>
+</resources>

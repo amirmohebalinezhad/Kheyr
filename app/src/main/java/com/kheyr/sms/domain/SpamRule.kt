@@ -59,6 +59,7 @@ data class SpamScore(
      * user assignment on the sender or the thread outranks it, and a contact falls back to personal.
      */
     val category: String? = null,
+    val evidence: SpamEvidence? = null,
 )
 
 enum class SpamClassification { Normal, Suspicious, Spam }

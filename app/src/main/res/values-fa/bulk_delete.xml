@@ -1,0 +1,24 @@
+<resources>
+    <string name="swipe_archive">بایگانی</string>
+    <string name="swipe_restore">انتقال به صندوق ورودی</string>
+    <string name="swipe_archived_feedback">گفتگوی %1$s بایگانی شد</string>
+    <string name="swipe_restored_feedback">گفتگوی %1$s به صندوق ورودی منتقل شد</string>
+    <string name="swipe_archive_failed">تغییر وضعیت بایگانی گفتگو ممکن نشد</string>
+    <string name="delete_selected_sms">حذف پیام‌های انتخاب‌شده</string>
+    <plurals name="delete_selected_sms_count">
+        <item quantity="one">%1$d پیام انتخاب‌شده حذف شود؟</item>
+        <item quantity="other">%1$d پیام انتخاب‌شده حذف شود؟</item>
+    </plurals>
+    <string name="delete_selected_sms_explanation">پیام‌های انتخاب‌شده برای همیشه از گفتگو و پیام‌های ذخیره‌شده حذف می‌شوند.</string>
+    <string name="delete_selected_sms_changed">انتخاب پیام‌ها تغییر کرد. پیام‌ها را دوباره بررسی کنید.</string>
+    <string name="delete_selected_sms_failed">حذف کامل نشد. گفتگو را بررسی کنید و دوباره تلاش کنید.</string>
+    <plurals name="bulk_delete_title">
+        <item quantity="one">%1$d گفتگو حذف شود؟</item>
+        <item quantity="other">%1$d گفتگو حذف شود؟</item>
+    </plurals>
+    <string name="bulk_delete_failed">درخواست انجام نشد. فهرست گفتگوها را بررسی کنید و دوباره تلاش کنید.</string>
+    <string name="bulk_delete_changed">گفتگوهای انتخابی تغییر کرده‌اند. این پنجره را ببندید و انتخابتان را دوباره بررسی کنید.</string>
+    <string name="bulk_delete_loading">در حال بررسی گفتگوهای انتخاب‌شده…</string>
+    <string name="bulk_delete_explanation">پیام‌ها و پیش‌نویس‌های فعلی این گفتگوها برای همیشه از گوشی حذف می‌شوند. برای نگه‌داشتن آن‌ها و پنهان کردن گفتگوها از صندوق ورودی، بایگانی را انتخاب کنید.</string>
+    <string name="bulk_delete_forever">حذف برای همیشه</string>
+</resources>

@@ -1,0 +1,8 @@
+<resources>
+    <plurals name="backup_progress_pending">
+        <item quantity="one">%d تغییر در انتظار بارگذاری</item>
+        <item quantity="other">%d تغییر در انتظار بارگذاری</item>
+    </plurals>
+    <string name="backup_progress_last">آخرین بارگذاری موفق: %1$s</string>
+    <string name="backup_progress_never">هنوز بارگذاری‌ای کامل نشده است</string>
+</resources>

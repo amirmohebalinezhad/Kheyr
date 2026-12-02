@@ -14,7 +14,12 @@ class NotificationPolicyResolver {
         }
 
         val soundMode = when {
+            input.globalSettings.quietHours.contains(input.receivedLocalTime) -> NotificationSoundMode.Silent
             input.threadSettings?.muted == true -> NotificationSoundMode.Silent
+            // A receipt or OTP can carry an advertising footer. Only silence a message whose
+            // matched category rules are exclusively promotional.
+            input.silencePromotions && input.messageCategories.isNotEmpty() &&
+                input.messageCategories.all { it == "advertising" || it == "offers" } -> NotificationSoundMode.Silent
             !input.senderIsContact && input.globalSettings.unknownSenderMode == UnknownSenderNotificationMode.Silent -> NotificationSoundMode.Silent
             input.threadSettings?.customRingtoneUri != null -> NotificationSoundMode.Custom(input.threadSettings.customRingtoneUri)
             input.globalSettings.globalRingtoneUri != null -> NotificationSoundMode.Custom(input.globalSettings.globalRingtoneUri)
@@ -55,6 +60,9 @@ data class NotificationPolicyInput(
     val spamClassification: SpamClassification = SpamClassification.Normal,
     val globalSettings: NotificationSettings = NotificationSettings(),
     val threadSettings: ThreadNotificationSettings? = null,
+    val silencePromotions: Boolean = false,
+    val messageCategories: Set<String> = emptySet(),
+    val receivedLocalTime: java.time.LocalTime = java.time.LocalTime.now(),
 )
 
 sealed interface NotificationPolicyDecision {

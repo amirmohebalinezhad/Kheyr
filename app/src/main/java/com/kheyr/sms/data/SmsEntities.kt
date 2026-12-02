@@ -17,7 +17,8 @@ data class SmsThreadEntity(
 
 @Entity(
     tableName = "messages",
-    indices = [Index("threadId"), Index(value = ["telephonyId"], unique = true)]
+    indices = [Index("threadId"), Index(value = ["telephonyId"], unique = true), Index("bookmarkedAt"),
+        Index(value = ["read", "direction", "threadId"])]
 )
 data class SmsMessageEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -43,6 +44,8 @@ data class SmsMessageEntity(
      * compared. Distinct from [SyncSpamMetadataEntity.spamScore], which is a thread-level float.
      */
     @ColumnInfo(defaultValue = "0") val spamScore: Int = 0,
+    val bookmarkedAt: Long? = null,
+    val receiptEvidence: String? = null,
 )
 
 /**
@@ -88,6 +91,7 @@ data class ThreadStateEntity(
     // Records that the user explicitly said "Not spam" for this thread; the automatic spam
     // classifier must never override that decision (B-23).
     val userNotSpam: Boolean = false,
+    val manuallyMarkedSpam: Boolean? = null,
 )
 
 @Entity(tableName = "sync_spam_metadata")
@@ -113,4 +117,5 @@ data class ThreadWithLatestMessage(
     val isSpam: Boolean,
     val isArchived: Boolean,
     val simSlot: Int?,
+    val lastRelevantIncoming: Boolean = false,
 )

@@ -1,0 +1,4 @@
+<resources>
+    <string name="backup_unmetered_only">فقط اتصال بدون محدودیت مصرف</string>
+    <string name="backup_unmetered_description">پشتیبان‌گیری زمان‌بندی‌شده تا اتصال به شبکهٔ بدون محدودیت مصرف، مانند وای‌فای خانه، صبر می‌کند.</string>
+</resources>

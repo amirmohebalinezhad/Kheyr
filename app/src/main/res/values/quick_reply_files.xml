@@ -1,0 +1,12 @@
+<resources>
+    <string name="quick_reply_file_scope">Transfer your saved replies as a readable JSON file. The file contains only your templates.</string>
+    <string name="quick_reply_import">Import replies from a file</string>
+    <string name="quick_reply_export">Save replies to a file</string>
+    <string name="quick_reply_import_failed">Could not import this file. Choose a Kheyr quick replies file of up to 512 KiB with at most 500 entries.</string>
+    <string name="quick_reply_export_failed">Could not write the file. Check the location and free space. A file can contain up to 500 replies and 512 KiB.</string>
+    <string name="quick_reply_imported">Replies added to your collection.</string>
+    <string name="quick_reply_exported">Quick replies file saved.</string>
+    <string name="quick_reply_import_count">New replies: %1$d. Already in your collection: %2$d. Your existing replies will be kept.</string>
+    <string name="quick_reply_import_confirm">Add new replies</string>
+    <string name="quick_reply_nothing_new">This file has no new replies to add.</string>
+</resources>

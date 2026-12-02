@@ -1,0 +1,20 @@
+<resources>
+    <string name="sender_labels">برچسب‌ها</string>
+    <string name="sender_label">برچسب فرستنده</string>
+    <string name="label_add">افزودن برچسب</string>
+    <string name="label_new_name">نام برچسب جدید</string>
+    <string name="label_create">ساختن برچسب</string>
+    <string name="label_apply_new">ساختن و انتخاب برچسب</string>
+    <string name="label_clear_sender">برداشتن برچسب این فرستنده</string>
+    <string name="label_error">ذخیرهٔ تغییرات برچسب ممکن نشد.</string>
+    <string name="label_selected">انتخاب شده</string>
+    <string name="label_delete_named">برچسب «%1$s» حذف شود؟</string>
+    <string name="label_delete_detail">این برچسب از تمام فرستندگانی که آن را دارند برداشته می‌شود.</string>
+    <string name="label_delete">حذف برچسب</string>
+    <string name="label_filter_one">برچسب · %1$s</string>
+    <string name="label_filter_multiple">برچسب‌ها · %1$d</string>
+    <string name="label_all">همهٔ برچسب‌ها</string>
+    <string name="label_manage">مدیریت برچسب‌ها</string>
+    <string name="label_empty">گفتگویی پیدا نشد</string>
+    <string name="label_empty_detail">در این پوشه گفتگویی با برچسب‌ها و فیلترهای انتخابی نیست.</string>
+</resources>

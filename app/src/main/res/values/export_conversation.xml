@@ -1,0 +1,8 @@
+<resources>
+    <string name="export_conversation">Save conversation as text</string>
+    <string name="export_chat_saved">Conversation saved</string>
+    <string name="export_chat_failed">The conversation could not be fully saved.</string>
+    <string name="export_picker_missing">No document picker is available.</string>
+    <string name="export_from_address">From %1$s</string>
+    <string name="export_to_address">To %1$s</string>
+</resources>

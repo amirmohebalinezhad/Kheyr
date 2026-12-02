@@ -1,0 +1,13 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:initialLayout="@layout/otp_widget"
+    android:initialKeyguardLayout="@layout/otp_widget"
+    android:description="@string/otp_widget_description"
+    android:previewImage="@drawable/ic_kheyr_mark"
+    android:previewLayout="@layout/otp_widget_preview"
+    android:minWidth="120dp"
+    android:minHeight="50dp"
+    android:targetCellWidth="2"
+    android:targetCellHeight="1"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

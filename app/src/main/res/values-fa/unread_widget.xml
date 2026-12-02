@@ -1,0 +1,9 @@
+<resources>
+    <string name="unread_widget_name">شمار پیام‌های خوانده‌نشده</string>
+    <string name="unread_widget_description">تعداد پیام‌های خوانده‌نشدهٔ صندوق ورودی را نشان می‌دهد. برای باز کردن گفتگوهای خوانده‌نشده لمس کنید.</string>
+    <string name="unread_widget_draft">پیش‌نویس شما باز است. پس از ویرایش می‌توانید به صندوق ورودی برگردید.</string>
+    <plurals name="unread_widget_count">
+        <item quantity="one">%d پیام خوانده‌نشده در صندوق ورودی. نمایش گفتگوهای خوانده‌نشده.</item>
+        <item quantity="other">%d پیام خوانده‌نشده در صندوق ورودی. نمایش گفتگوهای خوانده‌نشده.</item>
+    </plurals>
+</resources>

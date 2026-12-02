@@ -41,10 +41,12 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kheyr.sms.R
 import com.kheyr.sms.BuildConfig
 import com.kheyr.sms.settings.ThemePreference
 
@@ -55,6 +57,7 @@ fun ProfileScreen(
     onHelpClick: () -> Unit,
     phoneNumber: String?,
     signedIn: Boolean,
+    onSignIn: () -> Unit,
     onLogout: () -> Unit,
     onDeleteAccount: () -> Unit,
     modifier: Modifier = Modifier,
@@ -81,14 +84,14 @@ fun ProfileScreen(
         KheyrCard(modifier = Modifier.padding(horizontal = 16.dp)) {
             KheyrNavRow(
                 icon = KheyrIcons.Profile,
-                title = if (signedIn) phoneNumber ?: "Signed in" else "Not signed in",
+                title = if (signedIn) phoneNumber ?: stringResource(R.string.account_sign_in_verified) else stringResource(R.string.account_sign_in),
                 subtitle = if (signedIn) {
                     "Encrypted sync and desktop relay are available"
                 } else {
-                    "Your messages stay on this phone"
+                    context.getString(R.string.account_sign_in_optional)
                 },
-                onClick = {},
-                showChevron = false,
+                onClick = { if (!signedIn) onSignIn() },
+                showChevron = !signedIn,
             )
             if (signedIn) {
                 KheyrMenuDivider()
@@ -261,13 +264,13 @@ private fun ProfileHero(
                         color = Color.White.copy(alpha = 0.6f),
                     )
                     Text(
-                        text = if (signedIn) phoneNumber ?: "Signed in" else "Not signed in",
+                        text = if (signedIn) phoneNumber ?: stringResource(R.string.account_sign_in_verified) else stringResource(R.string.account_sign_in),
                         style = MaterialTheme.typography.titleLarge,
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = if (signedIn) "Your inbox follows you across devices" else "Everything stays on this phone",
+                        text = stringResource(if (signedIn) R.string.account_connected_caption else R.string.account_local_caption),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.68f),
                     )

@@ -3,15 +3,26 @@ package com.kheyr.sms.data
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
-import java.time.Instant
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface SyncQueueDao {
     @Insert
     fun insert(entity: SyncQueueEntity): Long
+    @Insert
+    fun insertBatch(entities: List<SyncQueueEntity>)
 
-    @Query("SELECT * FROM sync_queue WHERE uploaded = 0 ORDER BY createdAt ASC, id ASC LIMIT :limit")
-    fun pending(limit: Int): List<SyncQueueEntity>
+    @Query("SELECT * FROM sync_queue WHERE uploaded = 0 AND id <= :throughId ORDER BY createdAt ASC, id ASC LIMIT :limit")
+    fun pending(limit: Int, throughId: Long = Long.MAX_VALUE): List<SyncQueueEntity>
+
+    @Query("SELECT MAX(id) FROM sync_queue WHERE uploaded = 0")
+    fun lastPendingId(): Long?
+
+    @Query("SELECT id FROM sync_queue WHERE uploaded = 0 AND id <= :throughId ORDER BY createdAt ASC, id ASC LIMIT 1")
+    fun firstPendingId(throughId: Long): Long?
+
+    @Query("SELECT COUNT(*) FROM sync_queue WHERE uploaded = 0")
+    fun observePendingCount(): Flow<Int>
 
     @Query("UPDATE sync_queue SET uploaded = 1 WHERE id IN (:ids)")
     fun markUploaded(ids: List<Long>)

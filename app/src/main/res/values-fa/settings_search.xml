@@ -1,0 +1,25 @@
+<resources>
+    <string name="settings_search">جست‌وجو در تنظیمات</string>
+    <string name="settings_search_clear">پاک کردن</string>
+    <string name="settings_search_empty">تنظیمی پیدا نشد. واژهٔ دیگری را امتحان کنید.</string>
+    <string name="settings_section_safety">حریم خصوصی و ایمنی</string>
+    <string name="settings_section_messaging">پیام‌رسانی</string>
+    <string name="settings_section_cloud">فضای ابری و همگام‌سازی</string>
+    <string name="settings_section_about">درباره</string>
+    <string name="settings_title_alerts">اعلان‌ها</string>
+    <string name="settings_detail_alerts">پیش‌نمایش، لرزش و شیوهٔ اعلان</string>
+    <string name="settings_title_unknown">فرستندگان ناشناس</string>
+    <string name="settings_detail_unknown">اعلان شماره‌هایی که در مخاطبان نیستند</string>
+    <string name="settings_title_spam">محافظت در برابر هرزنامه</string>
+    <string name="settings_detail_spam">قواعد فیلتر و پاک‌سازی خودکار</string>
+    <string name="settings_title_sim">دو سیم‌کارت</string>
+    <string name="settings_detail_sim">انتخاب خط ارسال پیام</string>
+    <string name="settings_title_sync">همگام‌سازی رمزگذاری‌شده</string>
+    <string name="settings_detail_sync">پشتیبان رمزگذاری‌شده از گفتگوها</string>
+    <string name="settings_title_desktop">دستگاه‌های رومیزی</string>
+    <string name="settings_detail_desktop">خواندن و ارسال پیامک از رایانه</string>
+    <string name="settings_title_privacy">حریم خصوصی و امنیت</string>
+    <string name="settings_detail_privacy">ذخیره‌سازی، حریم خصوصی پیام‌ها و دادهٔ ابری</string>
+    <string name="settings_title_about">دربارهٔ خیر</string>
+    <string name="settings_detail_about">اطلاعات نسخه و حریم خصوصی</string>
+</resources>

@@ -1,0 +1,7 @@
+<resources>
+    <string name="message_channel_name">پیام‌ها</string>
+    <string name="message_channel_settings">تنظیمات اعلان اندروید</string>
+    <string name="message_channel_controls">صدا و میزان اهمیت اعلان پیام‌ها را تغییر دهید.</string>
+    <string name="message_channel_blocked">اعلان پیام‌ها در اندروید خاموش است. برای تغییر لمس کنید.</string>
+    <string name="message_channel_settings_unavailable">تنظیمات اعلان در این دستگاه در دسترس نیست.</string>
+</resources>

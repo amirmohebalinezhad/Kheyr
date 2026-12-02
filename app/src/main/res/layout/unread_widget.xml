@@ -1,0 +1,11 @@
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/unread_widget_count"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/otp_widget_background"
+    android:gravity="center"
+    android:padding="6dp"
+    android:text="@string/unread_widget_unavailable"
+    android:textColor="#FFFFFF"
+    android:textSize="26sp"
+    android:textStyle="bold" />

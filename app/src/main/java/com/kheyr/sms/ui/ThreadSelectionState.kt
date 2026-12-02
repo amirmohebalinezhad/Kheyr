@@ -7,6 +7,7 @@ data class ThreadSelectionState(val selectedThreadIds: Set<Long> = emptySet()) {
     val isSelectionMode: Boolean get() = selectedThreadIds.isNotEmpty()
     fun isSelected(threadId: Long): Boolean = threadId in selectedThreadIds
     fun select(threadId: Long): ThreadSelectionState = copy(selectedThreadIds = selectedThreadIds + threadId)
+    fun selectAll(visibleIds: Set<Long>): ThreadSelectionState = ThreadSelectionState(visibleIds)
     fun toggle(threadId: Long): ThreadSelectionState = copy(
         selectedThreadIds = if (threadId in selectedThreadIds) selectedThreadIds - threadId else selectedThreadIds + threadId,
     )

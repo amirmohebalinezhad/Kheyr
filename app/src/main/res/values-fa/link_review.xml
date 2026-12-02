@@ -1,0 +1,7 @@
+<resources>
+    <string name="review_links">بررسی پیوندها پیش از باز کردن</string>
+    <string name="review_links_explanation">با زدن روی یک پیوند در پیام، نشانی مقصد را ببینید</string>
+    <string name="review_link_destination">مقصد پیوند</string>
+    <string name="open_link">باز کردن پیوند</string>
+    <string name="link_unavailable">باز کردن این پیوند ممکن نشد</string>
+</resources>

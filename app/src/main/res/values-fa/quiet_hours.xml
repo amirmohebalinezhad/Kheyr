@@ -1,0 +1,8 @@
+<resources>
+    <string name="quiet_hours_title">ساعت‌های سکوت</string>
+    <string name="quiet_hours_enable">بی‌صدا کردن زمان‌بندی‌شدهٔ اعلان‌ها</string>
+    <string name="quiet_hours_explanation">اعلان‌های مجاز پیامک همچنان نمایش داده می‌شوند، بدون صدا و لرزش.</string>
+    <string name="quiet_hours_all_day">با یکسان بودن زمان شروع و پایان، اعلان‌ها تمام روز بی‌صدا هستند.</string>
+    <string name="quiet_hours_start">زمان شروع</string>
+    <string name="quiet_hours_end">زمان پایان</string>
+</resources>

@@ -1,0 +1,8 @@
+<resources>
+    <string name="export_conversation">ذخیرهٔ گفتگو در فایل متنی</string>
+    <string name="export_chat_saved">گفتگو ذخیره شد</string>
+    <string name="export_chat_failed">ذخیرهٔ کامل گفتگو امکان‌پذیر نشد.</string>
+    <string name="export_picker_missing">انتخاب‌گر فایل در دسترس نیست.</string>
+    <string name="export_from_address">از %1$s</string>
+    <string name="export_to_address">به %1$s</string>
+</resources>

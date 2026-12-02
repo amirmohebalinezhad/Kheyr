@@ -1,0 +1,4 @@
+<resources>
+    <string name="screen_privacy_title">Block screenshots</string>
+    <string name="screen_privacy_description">Hide Kheyr in screenshots, screen recordings, and recent app previews.</string>
+</resources>

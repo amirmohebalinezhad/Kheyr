@@ -5,6 +5,8 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +27,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -35,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,6 +48,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -50,19 +62,31 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
+import com.kheyr.sms.R
+import com.kheyr.sms.conversation.MultipartSmsPlan
 import com.kheyr.sms.telephony.SimCard
-import kotlin.math.ceil
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TelegramStyleComposer(
+    threadId: Long,
     body: String,
+    recipient: String,
+    confirmMultipart: Boolean,
+    sendVia: Int?,
     sims: List<SimCard>,
     selectedSubscriptionId: Int?,
     sending: Boolean,
-    error: String?,
+    error: ComposerError?,
     onBodyChange: (String) -> Unit,
+    onInsertText: (String) -> Unit,
     onSimSelected: (Int) -> Unit,
-    onSend: () -> Unit,
+    rememberedSendingSim: Int?,
+    onRememberSim: (Int?) -> Unit,
+    onSend: (ComposerSubmission?) -> Unit,
+    onSchedule: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -71,6 +95,46 @@ fun TelegramStyleComposer(
     val draftLayoutDirection = MessageTextDirection.resolveLayoutDirection(body, appLayoutDirection)
     val draftTextAlign = if (draftLayoutDirection == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left
     val canSend = body.isNotBlank() && !sending
+    val planState = remember(body, sendVia) { mutableStateOf<MultipartSmsPlan?>(null) }
+    LaunchedEffect(body, sendVia) {
+        planState.value = withContext(Dispatchers.Default) { MultipartSmsPlan.forDraft(body, sendVia) }
+    }
+    val smsPlan = planState.value
+    val submission = ComposerSubmission(recipient, body, sendVia)
+    var confirmationParts by remember(submission, sending, confirmMultipart) { mutableStateOf<Int?>(null) }
+    val context = LocalContext.current
+    val sendTap = {
+        if (!confirmMultipart || sendVia == null) {
+            onSend(if (confirmMultipart) submission else null)
+        } else {
+            val parts = (smsPlan ?: MultipartSmsPlan.forDraft(body, sendVia))?.segmentCount
+            when {
+                parts == null || parts < 1 -> android.widget.Toast.makeText(context, R.string.multipart_unavailable, android.widget.Toast.LENGTH_LONG).show()
+                parts == 1 -> onSend(submission)
+                else -> confirmationParts = parts
+            }
+        }
+    }
+    confirmationParts?.let { parts ->
+        val sim = sims.firstOrNull { it.subscriptionId == sendVia }
+        if (sim != null) {
+            val simLabel = stringResource(R.string.last_sim_line, sim.slotIndex + 1, sim.displayName)
+            AlertDialog(
+                onDismissRequest = { confirmationParts = null },
+                title = { Text(stringResource(R.string.multipart_confirm_title, parts)) },
+                text = { Text(stringResource(R.string.multipart_confirm_body, recipient, simLabel, parts)) },
+                dismissButton = { TextButton(onClick = { confirmationParts = null }) { Text(stringResource(R.string.multipart_return_to_edit)) } },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (confirmationParts != null) {
+                            confirmationParts = null
+                            onSend(submission)
+                        }
+                    }) { Text(stringResource(R.string.multipart_confirm_send)) }
+                },
+            )
+        }
+    }
     val sendScale by animateFloatAsState(
         targetValue = if (canSend) 1f else 0.92f,
         animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
@@ -104,7 +168,11 @@ fun TelegramStyleComposer(
                     sims = sims,
                     selectedSubscriptionId = selectedSubscriptionId,
                     onSimSelected = onSimSelected,
+                    rememberedSendingSim = rememberedSendingSim,
+                    onRememberSim = onRememberSim,
+                    enabled = !sending,
                 )
+                ComposerToolsButton(threadId = threadId, enabled = !sending, onInsert = onInsertText)
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -138,13 +206,14 @@ fun TelegramStyleComposer(
                     }
                 }
                 Surface(
-                    onClick = onSend,
-                    enabled = canSend,
                     shape = CircleShape,
                     color = sendColor,
                     contentColor = if (canSend) scheme.onPrimary else scheme.onSurfaceVariant,
                     modifier = Modifier
-                        .size(45.dp)
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .combinedClickable(enabled = canSend, role = Role.Button, onClick = sendTap,
+                            onLongClickLabel = stringResource(R.string.schedule_sms), onLongClick = onSchedule)
                         .graphicsLayer {
                             scaleX = sendScale
                             scaleY = sendScale
@@ -167,6 +236,10 @@ fun TelegramStyleComposer(
                     }
                 }
             }
+            if (rememberedSendingSim != null && sims.none { it.subscriptionId == rememberedSendingSim } && sendVia == null) {
+                Text(stringResource(R.string.conversation_sim_unavailable), color = scheme.error,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.labelSmall)
+            }
             if (error != null) {
                 Row(
                     modifier = Modifier.padding(start = 6.dp, top = 1.dp),
@@ -180,14 +253,21 @@ fun TelegramStyleComposer(
                         modifier = Modifier.size(12.dp),
                     )
                     Text(
-                        text = error.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() },
+                        text = stringResource(when (error) {
+                            ComposerError.EmptyBody -> R.string.composer_error_empty
+                            ComposerError.MissingSimSelection -> R.string.composer_error_sim
+                            ComposerError.SendFailed -> R.string.composer_error_send
+                        }),
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         style = MaterialTheme.typography.labelSmall,
                         color = scheme.error,
                     )
                 }
-            } else if (body.length > 160) {
+            } else if (smsPlan != null && smsPlan.showCounter) {
                 Text(
-                    text = "${ceil(body.length / 160.0).toInt()} SMS · ${body.length} characters",
+                    text = smsPlan.unitsRemaining?.let { remaining ->
+                        pluralStringResource(R.plurals.sms_part_counter_remaining, remaining, smsPlan.segmentCount, remaining)
+                    } ?: stringResource(R.string.sms_part_counter, smsPlan.segmentCount),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(end = 6.dp),
@@ -205,18 +285,20 @@ private fun SimSelectorButton(
     sims: List<SimCard>,
     selectedSubscriptionId: Int?,
     onSimSelected: (Int) -> Unit,
+    rememberedSendingSim: Int?,
+    onRememberSim: (Int?) -> Unit,
+    enabled: Boolean,
 ) {
-    if (sims.isEmpty()) return
+    if (sims.isEmpty() && rememberedSendingSim == null) return
 
     var expanded by remember { mutableStateOf(false) }
-    val activeLabel = activeSimNumberLabel(sims, selectedSubscriptionId)
-    val hasMultipleSims = sims.size > 1
+    val activeLabel = if (selectedSubscriptionId == null || sims.none { it.subscriptionId == selectedSubscriptionId }) "?" else activeSimNumberLabel(sims, selectedSubscriptionId)
     val scheme = MaterialTheme.colorScheme
 
     Box {
         Surface(
-            onClick = { if (hasMultipleSims) expanded = true },
-            enabled = hasMultipleSims,
+            onClick = { expanded = true },
+            enabled = enabled,
             shape = RoundedCornerShape(15.dp),
             color = scheme.primary.copy(alpha = 0.10f),
             contentColor = scheme.primary,
@@ -238,14 +320,8 @@ private fun SimSelectorButton(
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.sp),
                         color = scheme.primary.copy(alpha = 0.8f),
                     )
-                    if (hasMultipleSims) {
-                        Icon(
-                            Icons.Default.KeyboardArrowDown,
-                            contentDescription = "Choose SIM",
-                            modifier = Modifier.size(9.dp),
-                            tint = scheme.primary.copy(alpha = 0.8f),
-                        )
-                    }
+                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = stringResource(R.string.conversation_sim_choose),
+                        modifier = Modifier.size(9.dp), tint = scheme.primary.copy(alpha = 0.8f))
                 }
             }
         }
@@ -271,6 +347,8 @@ private fun SimSelectorButton(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = scheme.onSurfaceVariant,
                             )
+                            if (sim.subscriptionId == rememberedSendingSim) Text(stringResource(R.string.conversation_sim_marked),
+                                style = MaterialTheme.typography.labelSmall)
                         }
                     },
                     leadingIcon = {
@@ -282,6 +360,15 @@ private fun SimSelectorButton(
                     },
                 )
             }
+            val selected = sims.firstOrNull { it.subscriptionId == selectedSubscriptionId }
+            if (selected != null && selected.subscriptionId != rememberedSendingSim) DropdownMenuItem(
+                text = { Text(stringResource(R.string.conversation_sim_remember, selected.displayName)) },
+                onClick = { expanded = false; onRememberSim(selected.subscriptionId) },
+            )
+            if (rememberedSendingSim != null) DropdownMenuItem(
+                text = { Text(stringResource(R.string.conversation_sim_forget)) },
+                onClick = { expanded = false; onRememberSim(null) },
+            )
         }
     }
 }

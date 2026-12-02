@@ -1,0 +1,12 @@
+<resources>
+    <string name="history_dates">Message dates</string>
+    <string name="history_date_both">%1$s – %2$s</string>
+    <string name="history_date_from">From %1$s</string>
+    <string name="history_date_to">Through %1$s</string>
+    <string name="history_date_clear">Clear dates</string>
+    <string name="history_start_clear">Clear start</string>
+    <string name="history_end_clear">Clear end</string>
+    <string name="history_date_any">any date</string>
+    <string name="history_dates_invalid">The end date must be on or after the start date.</string>
+    <string name="history_date_apply">Apply</string>
+</resources>

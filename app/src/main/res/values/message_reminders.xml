@@ -1,0 +1,15 @@
+<resources>
+    <string name="reminder_channel">Message reminders</string>
+    <string name="reminder_open">Tap to open the message you chose.</string>
+    <string name="reminder_action">Remind me about this message</string>
+    <string name="reminder_timing">Android may deliver the reminder later if your phone is asleep.</string>
+    <string name="reminder_current">Scheduled for %1$s</string>
+    <string name="reminder_disabled">Enable reminder notifications to schedule one.</string>
+    <string name="reminder_hour">In one hour</string>
+    <string name="reminder_tomorrow">Tomorrow at 8 AM</string>
+    <string name="reminder_cancel">Remove reminder</string>
+    <string name="reminder_saved">Reminder scheduled</string>
+    <string name="reminder_removed">Reminder removed</string>
+    <string name="reminder_missing">The original message is no longer available.</string>
+    <string name="reminder_error">Reminder unavailable. Check notification settings and choose a future time.</string>
+</resources>

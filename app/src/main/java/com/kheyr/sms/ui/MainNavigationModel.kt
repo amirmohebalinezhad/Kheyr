@@ -23,6 +23,11 @@ enum class ChatFolder(val title: String) {
 }
 
 enum class ChatsOverflowAction(val title: String) {
+    Drafts("Drafts"),
+    SavedMessages("Saved messages"),
+    FailedMessages("Failed messages"),
+    Sort("Sort conversations"),
+    Refresh("Refresh messages"),
     DesktopSync("Desktop Sync"),
     HelpFeedback("Help & Feedback"),
     Compose("New message"),

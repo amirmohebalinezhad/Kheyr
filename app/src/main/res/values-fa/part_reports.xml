@@ -1,0 +1,10 @@
+<resources>
+    <string name="part_report_title">آخرین تلاش برای ارسال</string>
+    <string name="part_report_unavailable">برای این پیام گزارشی از بخش‌ها در دسترس نیست.</string>
+    <string name="part_report_accepted">اپراتور %1$d بخش از %2$d بخش را پذیرفت</string>
+    <string name="part_report_delivered">تحویل %1$d بخش از %2$d بخش تأیید شده است</string>
+    <string name="part_report_send_failed">تعداد بخش‌هایی که ارسالشان ناموفق بود: %1$d</string>
+    <string name="part_report_delivery_failed">تعداد بخش‌هایی که تحویلشان ناموفق بود: %1$d</string>
+    <string name="part_report_interrupted">ارسال متوقف شد. فقط بخش‌های تأییدشده شمرده می‌شوند.</string>
+    <string name="part_report_missing">وضعیت تحویل بخش‌هایی که گزارش ندارند نامشخص است.</string>
+</resources>

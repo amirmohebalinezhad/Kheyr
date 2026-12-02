@@ -1,0 +1,9 @@
+<resources>
+    <string name="pin_arrange">مرتب‌سازی گفتگوهای سنجاق‌شده</string>
+    <string name="pin_arrange_empty">برای مرتب‌سازی، دست‌کم دو گفتگو را سنجاق کنید.</string>
+    <string name="pin_move_up">انتقال %1$s به بالا</string>
+    <string name="pin_move_down">انتقال %1$s به پایین</string>
+    <string name="pin_auto_order">استفاده از ترتیب فهرست گفتگوها</string>
+    <string name="pin_order_error">ترتیب ذخیره نشد. گفتگوهای سنجاق‌شده را بررسی و دوباره تلاش کنید.</string>
+    <string name="pin_save_order">ذخیرهٔ ترتیب</string>
+</resources>

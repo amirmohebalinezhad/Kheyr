@@ -1,0 +1,13 @@
+<resources>
+    <string name="choose_number_for_contact">انتخاب شماره برای %1$s</string>
+    <string name="contact_default_number">پیش‌فرض</string>
+    <plurals name="contact_number_summary">
+        <item quantity="one">%1$s · %2$d شماره</item>
+        <item quantity="other">%1$s · %2$d شماره</item>
+    </plurals>
+    <string name="contact_jump_letter">رفتن به حرف</string>
+    <plurals name="contact_count">
+        <item quantity="one">%d مخاطب</item>
+        <item quantity="other">%d مخاطب</item>
+    </plurals>
+</resources>

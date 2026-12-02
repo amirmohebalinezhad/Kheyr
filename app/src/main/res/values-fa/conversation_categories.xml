@@ -1,0 +1,15 @@
+<resources>
+    <string name="category_all">همه</string>
+    <string name="category_financial">بانکی</string>
+    <string name="category_otp">رمز و کد تأیید</string>
+    <string name="category_delivery">سفارش‌ها</string>
+    <string name="category_booking">رزرو و نوبت</string>
+    <string name="category_official">اطلاعیه‌های رسمی</string>
+    <string name="category_security">امنیت</string>
+    <string name="category_service">خدمات</string>
+    <string name="category_offers">پیشنهادها</string>
+    <string name="category_ads">تبلیغات</string>
+    <string name="category_scam">مشکوک به کلاهبرداری</string>
+    <string name="category_other">سایر</string>
+    <string name="category_uncategorized">بدون دسته</string>
+</resources>

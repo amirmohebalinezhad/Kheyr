@@ -1,0 +1,12 @@
+<resources>
+    <string name="history_dates">تاریخ پیام‌ها</string>
+    <string name="history_date_both">%1$s تا %2$s</string>
+    <string name="history_date_from">از %1$s</string>
+    <string name="history_date_to">تا %1$s</string>
+    <string name="history_date_clear">پاک کردن بازه</string>
+    <string name="history_start_clear">حذف آغاز</string>
+    <string name="history_end_clear">حذف پایان</string>
+    <string name="history_date_any">هر تاریخ</string>
+    <string name="history_dates_invalid">تاریخ پایان باید با تاریخ آغاز برابر یا پس از آن باشد.</string>
+    <string name="history_date_apply">اعمال</string>
+</resources>

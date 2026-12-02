@@ -1,0 +1,5 @@
+<resources>
+    <string name="unknown_filter">فرستندگان ناشناس</string>
+    <string name="unknown_filter_empty">گفتگویی از فرستندگان ناشناس نیست</string>
+    <string name="unknown_filter_description">گفتگوهایی که فرستنده‌شان در دفترچهٔ مخاطبان شما نیست اینجا نمایش داده می‌شوند.</string>
+</resources>

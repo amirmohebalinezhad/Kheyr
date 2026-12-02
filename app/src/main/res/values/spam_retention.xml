@@ -1,0 +1,12 @@
+<resources>
+    <string name="spam_cleanup_title">Cleanup</string>
+    <string name="spam_retention">Auto-delete spam</string>
+    <string name="spam_retention_never">Never</string>
+    <plurals name="spam_retention_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <string name="spam_retention_counting">Checking messages older than this period…</string>
+    <string name="spam_retention_preview">Older spam eligible for cleanup: %1$d. Saved messages protected: %2$d.</string>
+    <string name="spam_retention_off">Automatic cleanup is off. All spam messages are kept.</string>
+</resources>

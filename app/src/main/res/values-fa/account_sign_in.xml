@@ -1,0 +1,19 @@
+<resources>
+    <string name="account_connected_caption">مدیریت دستگاه‌ها و پشتیبان‌گیری رمزگذاری‌شده</string>
+    <string name="account_local_caption">می‌توانید بدون ورود به حساب از پیامک استفاده کنید</string>
+    <string name="conversation_empty_caption">پیام‌های شما و %1$s اینجا نمایش داده می‌شوند.</string>
+    <string name="account_sign_in">ورود به خیر</string>
+    <string name="account_sign_in_verified">شمارهٔ همراه تأیید شد</string>
+    <string name="account_sign_in_optional">حساب اختیاری است. برای همگام‌سازی رمزگذاری‌شده وارد شوید.</string>
+    <string name="account_sign_in_phone">شمارهٔ همراه</string>
+    <string name="account_sign_in_phone_format">شمارهٔ همراه ایران را با ۰۹ یا شمارهٔ بین‌المللی را با + و کد کشور وارد کنید.</string>
+    <string name="account_sign_in_code">کد تأیید</string>
+    <string name="account_sign_in_resend">درخواست کد جدید</string>
+    <string name="account_sign_in_send">درخواست کد</string>
+    <string name="account_sign_in_verify">تأیید کد</string>
+    <string name="account_sign_in_wait">در حال برقراری ارتباط با خیر…</string>
+    <string name="account_sign_in_code_sent">کد درخواست شد. کد ارسالی به گوشی را وارد کنید.</string>
+    <string name="account_sign_in_request_failed">دریافت کد ممکن نشد. اتصال و شماره را بررسی کنید و دوباره تلاش کنید.</string>
+    <string name="account_sign_in_verify_failed">تأیید ممکن نشد. اتصال و کد را بررسی کنید یا کد جدید بخواهید.</string>
+    <string name="account_sign_in_unavailable">ورود به حساب در این نسخه در دسترس نیست. همچنان می‌توانید در این گوشی از پیامک استفاده کنید.</string>
+</resources>

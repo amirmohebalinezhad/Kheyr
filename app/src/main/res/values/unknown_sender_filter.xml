@@ -1,0 +1,5 @@
+<resources>
+    <string name="unknown_filter">Unknown senders</string>
+    <string name="unknown_filter_empty">No conversations from unknown senders</string>
+    <string name="unknown_filter_description">Conversations with senders outside your address book appear here.</string>
+</resources>

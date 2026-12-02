@@ -1,0 +1,4 @@
+<resources>
+    <string name="message_text_size_title">Message text size</string>
+    <string name="message_text_size_sample">This is how a message will look in your conversations.</string>
+</resources>

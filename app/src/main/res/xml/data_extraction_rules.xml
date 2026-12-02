@@ -9,6 +9,8 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
+        <exclude domain="sharedpref" path="kheyr_bale.xml" />
+        <exclude domain="sharedpref" path="kheyr_conversation_drafts.xml" />
         <exclude domain="database" path="kheyr_sms.db" />
         <exclude domain="database" path="kheyr_sms.db-shm" />
         <exclude domain="database" path="kheyr_sms.db-wal" />
@@ -23,6 +25,8 @@
         <exclude domain="sharedpref" path="sms_send_status_parts.xml" />
     </cloud-backup>
     <device-transfer>
+        <exclude domain="sharedpref" path="kheyr_bale.xml" />
+        <exclude domain="sharedpref" path="kheyr_conversation_drafts.xml" />
         <exclude domain="database" path="kheyr_sms.db" />
         <exclude domain="database" path="kheyr_sms.db-shm" />
         <exclude domain="database" path="kheyr_sms.db-wal" />

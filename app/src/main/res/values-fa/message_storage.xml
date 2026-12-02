@@ -1,0 +1,9 @@
+<resources>
+    <string name="message_storage_title">فضای پیام‌ها</string>
+    <string name="message_storage_summary">حجم متن‌ها و بزرگ‌ترین گفتگوها در این گوشی</string>
+    <string name="message_storage_total">تعداد پیام: %1$d · حجم کل متن‌ها: %2$s</string>
+    <string name="message_storage_largest">بزرگ‌ترین گفتگوها بر پایهٔ حجم متن</string>
+    <string name="message_storage_row">تعداد پیام: %1$d · %2$s</string>
+    <string name="message_storage_empty">هنوز پیامی در این گوشی ذخیره نشده است.</string>
+    <string name="message_storage_error">خواندن حجم پیام‌های روی گوشی ممکن نشد.</string>
+</resources>

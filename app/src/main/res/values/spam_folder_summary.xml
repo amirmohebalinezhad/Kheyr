@@ -1,0 +1,5 @@
+<resources>
+    <string name="spam_folder_summary">Current spam folder</string>
+    <string name="review_spam_folder">Review spam messages</string>
+    <string name="spam_folder_stats">Conversations: %1$d · Incoming messages: %2$d · Received in the last 7 days: %3$d</string>
+</resources>
