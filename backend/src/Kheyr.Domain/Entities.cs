@@ -65,6 +65,11 @@ public class Message
     public Guid ThreadId { get; set; }
     public long ClientMessageId { get; set; }
     public string EncryptedBody { get; set; } = string.Empty;
+    /// <summary>
+    /// Plaintext copy of the SMS body, only when the user opted in to unencrypted sync so the
+    /// server can score messages for spam. Null for encrypted-only uploads.
+    /// </summary>
+    public string? PlaintextBody { get; set; }
     public string? EncryptedSender { get; set; }
     public string? EncryptedReceiver { get; set; }
     public MessageDirection Direction { get; set; }

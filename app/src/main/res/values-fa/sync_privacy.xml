@@ -1,0 +1,5 @@
+<resources>
+    <string name="sync_plaintext_title">ارسال متن پیام بدون رمزنگاری</string>
+    <string name="sync_plaintext_subtitle">سرور متن‌ها را برای بهبود فیلتر هرزنامه می‌خواند</string>
+    <string name="sync_plaintext_warning">فقط پیام‌های تازه به‌صورت متن ساده فرستاده می‌شوند؛ پیام‌هایی که قبلاً پشتیبان شده‌اند رمزشده می‌مانند. هر کسی که به سرور دسترسی داشته باشد می‌تواند این پیام‌ها را بخواند.</string>
+</resources>

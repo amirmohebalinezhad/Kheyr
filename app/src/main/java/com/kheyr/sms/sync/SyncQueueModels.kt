@@ -74,7 +74,10 @@ data class EncryptedSmsMessageDto(
     // Salted SHA-256 of the counterpart phone number (per EncryptedFieldPolicy "address" is protected).
     // The raw address is never placed on the wire; the backend can still group/match by counterpart.
     val hashedAddress: String,
-    val encryptedBody: EncryptedSmsBody,
+    // Exactly one of the two bodies is set. [plaintextBody] is used only when the user opted in
+    // to unencrypted sync so the server can score spam; otherwise [encryptedBody] is sent.
+    val encryptedBody: EncryptedSmsBody? = null,
+    val plaintextBody: String? = null,
     val timestamp: Instant,
     val direction: MessageDirection,
     val status: MessageStatus,

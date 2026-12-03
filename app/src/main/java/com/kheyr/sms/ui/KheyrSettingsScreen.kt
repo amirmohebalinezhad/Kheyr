@@ -151,6 +151,8 @@ internal fun SettingsDetailScreen(
     resumeSignal: Int,
     themePreference: ThemePreference,
     syncEnabled: Boolean,
+    plaintextSyncEnabled: Boolean,
+    onPlaintextSyncChange: (Boolean) -> Unit,
     backupUnmeteredOnly: Boolean,
     onBackupUnmeteredOnlyChange: (Boolean) -> Unit,
     signedIn: Boolean,
@@ -342,6 +344,21 @@ internal fun SettingsDetailScreen(
                         enabled = signedIn,
                         icon = KheyrIcons.Cloud,
                     )
+                    KheyrSwitchRow(
+                        title = context.getString(R.string.sync_plaintext_title),
+                        subtitle = context.getString(R.string.sync_plaintext_subtitle),
+                        checked = plaintextSyncEnabled,
+                        onCheckedChange = onPlaintextSyncChange,
+                        enabled = signedIn && syncEnabled,
+                        icon = KheyrIcons.Cloud,
+                    )
+                    if (plaintextSyncEnabled) {
+                        InfoNote(
+                            icon = Icons.Default.Warning,
+                            text = context.getString(R.string.sync_plaintext_warning),
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    }
                     KheyrSwitchRow(
                         title = context.getString(R.string.backup_unmetered_only),
                         subtitle = context.getString(R.string.backup_unmetered_description),
