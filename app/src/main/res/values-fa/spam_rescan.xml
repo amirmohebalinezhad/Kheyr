@@ -1,0 +1,46 @@
+<resources>
+    <string name="spam_rescan_title">بازبینی پیام‌های قدیمی</string>
+    <string name="spam_rescan_subtitle">اجرای قواعد فعلی روی پیام‌هایی که هنوز بررسی نشده‌اند</string>
+    <string name="spam_rescan_screen_title">بازبینی هرزنامه</string>
+    <string name="spam_rescan_screen_subtitle">اجرای قواعد فعلی روی پیام‌های قدیمی</string>
+    <string name="spam_rescan_active_rules">قواعد فعال نسخهٔ %1$d</string>
+    <plurals name="spam_rescan_scanned">
+        <item quantity="one">%1$d پیام قدیمی با این نسخه بررسی نشده بود.</item>
+        <item quantity="other">%1$d پیام قدیمی با این نسخه بررسی نشده بودند.</item>
+    </plurals>
+    <plurals name="spam_rescan_found">
+        <item quantity="one">%1$d پیام شبیه هرزنامه است.</item>
+        <item quantity="other">%1$d پیام شبیه هرزنامه است.</item>
+    </plurals>
+    <plurals name="spam_rescan_selected">
+        <item quantity="one">%1$d انتخاب‌شده</item>
+        <item quantity="other">%1$d انتخاب‌شده</item>
+    </plurals>
+    <string name="spam_rescan_sort">مرتب‌سازی</string>
+    <string name="spam_rescan_sort_newest">جدیدترین</string>
+    <string name="spam_rescan_sort_highest">بیشترین امتیاز</string>
+    <string name="spam_rescan_sort_lowest">کمترین امتیاز</string>
+    <string name="spam_rescan_select_all">انتخاب همه</string>
+    <string name="spam_rescan_score">امتیاز %1$d</string>
+    <string name="spam_rescan_previous_rules">با قواعد نسخهٔ %1$d</string>
+    <string name="spam_rescan_never_checked">هرگز بررسی نشده</string>
+    <string name="spam_rescan_checking">در حال بررسی پیام‌های قدیمی…</string>
+    <string name="spam_rescan_failed_title">بررسی انجام نشد</string>
+    <string name="spam_rescan_load_failed">خواندن پیام‌های قدیمی ممکن نشد. دوباره تلاش کنید.</string>
+    <string name="spam_rescan_retry">تلاش دوباره</string>
+    <string name="spam_rescan_empty_title">چیزی برای بازبینی نیست</string>
+    <string name="spam_rescan_empty_nothing_to_scan">همهٔ پیام‌ها با این نسخهٔ قواعد بررسی شده‌اند.</string>
+    <plurals name="spam_rescan_empty_no_spam">
+        <item quantity="one">%1$d پیام قدیمی بررسی شد و با این نسخه هرزنامه تشخیص داده نشد.</item>
+        <item quantity="other">%1$d پیام قدیمی بررسی شد و هیچ‌کدام با این نسخه هرزنامه تشخیص داده نشد.</item>
+    </plurals>
+    <string name="spam_rescan_back">بازگشت به تنظیمات هرزنامه</string>
+    <string name="spam_rescan_thread_note">هرزنامه در سطح گفتگو ثبت می‌شود؛ با انتخاب هر پیام، کل آن گفتگو به هرزنامه منتقل می‌شود.</string>
+    <string name="spam_rescan_confirm">انتقال انتخاب‌شده‌ها به هرزنامه</string>
+    <string name="spam_rescan_apply_failed">انتقال انجام نشد و چیزی تغییر نکرد. دوباره تلاش کنید.</string>
+    <plurals name="spam_rescan_applied">
+        <item quantity="one">%1$d گفتگو به هرزنامه منتقل شد.</item>
+        <item quantity="other">%1$d گفتگو به هرزنامه منتقل شدند.</item>
+    </plurals>
+    <string name="spam_rescan_applied_none">پیام‌ها بررسی شدند؛ گفتگویی نیاز به انتقال نداشت.</string>
+</resources>

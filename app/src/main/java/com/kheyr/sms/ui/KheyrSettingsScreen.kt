@@ -176,6 +176,7 @@ internal fun SettingsDetailScreen(
     loadCleanupPreview: (Int) -> Flow<com.kheyr.sms.data.SpamCleanupPreview>,
     loadSpamSummary: () -> Flow<SpamFolderSummary>,
     onReviewSpam: () -> Unit,
+    onRescanSpam: () -> Unit,
     onNotificationChange: (NotificationSettings) -> Unit,
     onThemeChange: (ThemePreference) -> Unit,
     onMessageTextSizeChange: (Int) -> Unit,
@@ -279,7 +280,7 @@ internal fun SettingsDetailScreen(
                     text = "Spam rules are downloaded from Kheyr and still protect you offline. Flagged messages move to the Spam folder.",
                 )
                 jump(SettingsTopic.SpamRules)
-                SpamRuleUpdateSetting(resumeSignal)
+                SpamRuleUpdateSetting(resumeSignal, onRescanSpam)
                 jump(SettingsTopic.SpamCleanup)
                 SettingsGroup(context.getString(R.string.spam_cleanup_title)) {
                     SpamRetentionSetting(spamAutoDeleteDays, loadCleanupPreview, onSpamAutoDeleteChange, resumeSignal)

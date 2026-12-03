@@ -1,0 +1,46 @@
+<resources>
+    <string name="spam_rescan_title">Re-check old messages</string>
+    <string name="spam_rescan_subtitle">Run the current rules on messages they never scored</string>
+    <string name="spam_rescan_screen_title">Spam re-check</string>
+    <string name="spam_rescan_screen_subtitle">Run current rules on older messages</string>
+    <string name="spam_rescan_active_rules">Active rules v%1$d</string>
+    <plurals name="spam_rescan_scanned">
+        <item quantity="one">%1$d older message had never been checked with this version.</item>
+        <item quantity="other">%1$d older messages had never been checked with this version.</item>
+    </plurals>
+    <plurals name="spam_rescan_found">
+        <item quantity="one">%1$d looks like spam.</item>
+        <item quantity="other">%1$d look like spam.</item>
+    </plurals>
+    <plurals name="spam_rescan_selected">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <string name="spam_rescan_sort">Sort by</string>
+    <string name="spam_rescan_sort_newest">Newest first</string>
+    <string name="spam_rescan_sort_highest">Highest score</string>
+    <string name="spam_rescan_sort_lowest">Lowest score</string>
+    <string name="spam_rescan_select_all">Select all</string>
+    <string name="spam_rescan_score">Score %1$d</string>
+    <string name="spam_rescan_previous_rules">From rules v%1$d</string>
+    <string name="spam_rescan_never_checked">Never checked</string>
+    <string name="spam_rescan_checking">Checking older messages…</string>
+    <string name="spam_rescan_failed_title">Check failed</string>
+    <string name="spam_rescan_load_failed">Kheyr could not read older messages. Try again.</string>
+    <string name="spam_rescan_retry">Try again</string>
+    <string name="spam_rescan_empty_title">Nothing to re-check</string>
+    <string name="spam_rescan_empty_nothing_to_scan">Every message has already been scored with this rule version.</string>
+    <plurals name="spam_rescan_empty_no_spam">
+        <item quantity="one">%1$d older message was checked and does not look like spam with this version.</item>
+        <item quantity="other">%1$d older messages were checked and none look like spam with this version.</item>
+    </plurals>
+    <string name="spam_rescan_back">Back to spam settings</string>
+    <string name="spam_rescan_thread_note">Spam is filed by conversation, so selecting any message moves its whole conversation.</string>
+    <string name="spam_rescan_confirm">Move selected to spam</string>
+    <string name="spam_rescan_apply_failed">Could not move these messages. Nothing changed; try again.</string>
+    <plurals name="spam_rescan_applied">
+        <item quantity="one">%1$d conversation moved to spam.</item>
+        <item quantity="other">%1$d conversations moved to spam.</item>
+    </plurals>
+    <string name="spam_rescan_applied_none">Messages were checked; no conversation needed to move.</string>
+</resources>
