@@ -25,8 +25,10 @@ public class AuthController(
     [AllowAnonymous]
     public async Task<IActionResult> RequestOtp([FromBody] OtpRequestDto dto, CancellationToken ct)
     {
-        var (success, devCode) = await otpService.RequestOtpAsync(dto.Phone, ct);
-        if (!success) return BadRequest(new { error = "invalid_phone" });
+        var (outcome, devCode) = await otpService.RequestOtpAsync(dto.Phone, ct);
+        if (outcome == OtpRequestOutcome.InvalidPhone) return BadRequest(new { error = "invalid_phone" });
+        if (outcome == OtpRequestOutcome.DeliveryFailed)
+            return StatusCode(StatusCodes.Status502BadGateway, new { error = "sms_failed" });
         return Ok(new { sent = true, development_code = devCode });
     }
 

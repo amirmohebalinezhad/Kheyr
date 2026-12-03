@@ -55,20 +55,32 @@ public class TokenService(IOptions<JwtOptions> jwtOptions)
     public string HashRefreshToken(string token) => Hashing.Sha256(token);
 }
 
+public enum OtpRequestOutcome
+{
+    Sent,
+    InvalidPhone,
+    DeliveryFailed,
+}
+
 public class OtpService(
     KheyrDbContext db,
     IOptions<OtpOptions> otpOptions,
+    KavenegarSmsSender smsSender,
     ILogger<OtpService> logger)
 {
     private readonly OtpOptions _options = otpOptions.Value;
     private const string PhoneSalt = "kheyr-phone-v1";
 
-    public async Task<(bool Success, string? DevCode)> RequestOtpAsync(string phoneE164, CancellationToken ct)
+    public async Task<(OtpRequestOutcome Outcome, string? DevCode)> RequestOtpAsync(string phoneE164, CancellationToken ct)
     {
         var normalized = NormalizePhone(phoneE164);
-        if (normalized is null) return (false, null);
+        if (normalized is null) return (OtpRequestOutcome.InvalidPhone, null);
 
-        var code = _options.FixedCode ?? GenerateCode();
+        // FixedCode exists only for the development shortcut; a production
+        // deployment that leaves the key in appsettings must still get random codes.
+        var code = _options.DevelopmentMode
+            ? _options.FixedCode ?? GenerateCode()
+            : GenerateCode();
         var challenge = new OtpChallenge
         {
             Id = Guid.NewGuid(),
@@ -84,11 +96,20 @@ public class OtpService(
         if (_options.DevelopmentMode)
         {
             logger.LogInformation("OTP for {Phone}: {Code}", normalized, code);
-            return (true, code);
+            return (OtpRequestOutcome.Sent, code);
         }
 
-        logger.LogInformation("OTP requested for {Phone}", normalized);
-        return (true, null);
+        var delivered = await smsSender.SendAsync(normalized, $"کد ورود Kheyr: {code}", ct);
+        if (!delivered)
+        {
+            // The challenge stays stored but is useless without the code; the
+            // caller is told the delivery failed instead of pretending success.
+            logger.LogWarning("OTP delivery failed for {Phone}", normalized);
+            return (OtpRequestOutcome.DeliveryFailed, null);
+        }
+
+        logger.LogInformation("OTP SMS sent to {Phone}", normalized);
+        return (OtpRequestOutcome.Sent, null);
     }
 
     public async Task<User?> VerifyOtpAsync(string phoneE164, string code, CancellationToken ct)

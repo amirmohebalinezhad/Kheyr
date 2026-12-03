@@ -24,6 +24,7 @@ public static class DependencyInjection
 
         services.AddScoped<TokenService>();
         services.AddScoped<OtpService>();
+        services.AddHttpClient<KavenegarSmsSender>();
         services.AddScoped<SpamRuleService>();
         services.AddScoped<SyncService>();
         services.AddScoped<SyncUploadService>();
@@ -43,6 +44,7 @@ public static class DependencyInjection
     {
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.Configure<OtpOptions>(configuration.GetSection(OtpOptions.SectionName));
+        services.Configure<KavenegarOptions>(configuration.GetSection(KavenegarOptions.SectionName));
         services.Configure<PairingOptions>(configuration.GetSection(PairingOptions.SectionName));
         services.Configure<DesktopRelayOptions>(configuration.GetSection(DesktopRelayOptions.SectionName));
         return services;

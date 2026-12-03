@@ -21,6 +21,14 @@ public class OtpOptions
     public string? FixedCode { get; set; }
 }
 
+public class KavenegarOptions
+{
+    public const string SectionName = "Kavenegar";
+    public string BaseUrl { get; set; } = "https://api.kavenegar.com";
+    public string? ApiKey { get; set; }
+    public string? Sender { get; set; }
+}
+
 public class PairingOptions
 {
     public const string SectionName = "Pairing";
