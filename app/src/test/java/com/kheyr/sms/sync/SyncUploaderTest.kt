@@ -41,6 +41,8 @@ class SyncUploaderTest {
         assertFalse(outcome.rejected)
         val payloadString = api.uploaded.single().toString()
         assertFalse(payloadString.contains(plaintext))
+        assertFalse(payloadString.contains("+15551234567"))
+        assertNull((api.uploaded.single().event as EncryptedSmsMessageDto).plaintextAddress)
         assertTrue(api.uploaded.single().event is EncryptedSmsMessageDto)
         assertFalse(logger.messages.joinToString("\n").contains(plaintext))
         assertEquals(listOf(1L), store.uploadedQueueIds)
@@ -65,6 +67,7 @@ class SyncUploaderTest {
         assertEquals(1, outcome.uploaded)
         val event = api.uploaded.single().event as EncryptedSmsMessageDto
         assertEquals(body, event.plaintextBody)
+        assertEquals("+15551234567", event.plaintextAddress)
         assertNull(event.encryptedBody)
     }
 

@@ -101,6 +101,7 @@ class SyncUploader(
             messageId = message.id,
             threadId = message.threadId,
             hashedAddress = addressHasher.hash(message.address),
+            plaintextAddress = if (plaintext) message.address else null,
             encryptedBody = if (plaintext) null else encryptor.encryptBody(message.body),
             plaintextBody = if (plaintext) message.body else null,
             timestamp = message.timestamp,

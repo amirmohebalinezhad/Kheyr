@@ -12,11 +12,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -211,7 +214,14 @@ fun ConversationScreenContent(
     }
 
     KheyrScreenBackground {
-        Column(Modifier.fillMaxSize()) {
+        // One inset application for the whole pane: bottom = max(IME, navigation bar). The composer
+        // used to apply its own imePadding while the window was in adjustPan, so the system panned
+        // the screen and the composer lifted itself a second time (the empty band above the keyboard).
+        Column(
+            Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
+        ) {
             if (searchActive) {
                 KheyrSearchField(
                     value = searchQuery,
@@ -365,7 +375,9 @@ fun ConversationScreenContent(
             }
             if (selecting) {
                 Row(
-                    Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val count = selectedRows.size
@@ -399,14 +411,12 @@ fun ConversationScreenContent(
                     onRememberSim = onRememberSim,
                     onSend = onSend,
                     onSchedule = onSchedule,
-                    modifier = Modifier
-                        .imePadding()
-                        .navigationBarsPadding(),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             } else {
                 Text(
                     text = stringResource(R.string.sender_read_only),
-                    modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 14.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

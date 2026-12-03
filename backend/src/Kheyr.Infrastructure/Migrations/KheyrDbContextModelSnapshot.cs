@@ -564,6 +564,9 @@ namespace Kheyr.Infrastructure.Migrations
                     b.Property<string>("EncryptedPhoneNumber")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("PlaintextPhoneNumber")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<bool>("IsArchived")
                         .HasColumnType("bit");
 

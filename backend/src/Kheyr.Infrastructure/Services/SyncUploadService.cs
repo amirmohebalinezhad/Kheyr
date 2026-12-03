@@ -177,6 +177,8 @@ public class SyncUploadService(KheyrDbContext db, SyncService syncService)
             message.PlaintextBody = m.TryGetProperty("plaintext_body", out var plain) ? plain.GetString() : message.PlaintextBody;
             if (m.TryGetProperty("hashed_address", out var hashed) && hashed.GetString() is { Length: > 0 } hash)
                 thread.PhoneNumberHash = hash;
+            if (m.TryGetProperty("plaintext_address", out var rawAddress) && rawAddress.GetString() is { Length: > 0 } rawNumber)
+                thread.PlaintextPhoneNumber = rawNumber;
             message.Timestamp = m.TryGetProperty("timestamp", out var ts)
                 ? DateTimeOffset.FromUnixTimeMilliseconds(ts.GetInt64())
                 : message.Timestamp;
@@ -225,6 +227,8 @@ public class SyncUploadService(KheyrDbContext db, SyncService syncService)
             message.PlaintextBody = plaintext.GetString();
         if (ev.TryGetProperty("hashed_address", out var hashed) && hashed.GetString() is { Length: > 0 } hash)
             thread.PhoneNumberHash = hash;
+        if (ev.TryGetProperty("plaintext_address", out var rawAddress) && rawAddress.GetString() is { Length: > 0 } rawNumber)
+            thread.PlaintextPhoneNumber = rawNumber;
 
         thread.LastMessageAt = message.Timestamp;
         await db.SaveChangesAsync(ct);
@@ -306,6 +310,7 @@ public class SyncUploadService(KheyrDbContext db, SyncService syncService)
     private static void ApplyThreadFields(ThreadEntity thread, JsonElement t)
     {
         if (t.TryGetProperty("encrypted_phone_number", out var phone)) thread.EncryptedPhoneNumber = phone.GetString();
+        if (t.TryGetProperty("plaintext_phone_number", out var rawPhone)) thread.PlaintextPhoneNumber = rawPhone.GetString();
         if (t.TryGetProperty("phone_number_hash", out var hash)) thread.PhoneNumberHash = hash.GetString();
         if (t.TryGetProperty("is_spam", out var spam)) thread.IsSpam = spam.GetBoolean();
         if (t.TryGetProperty("is_archived", out var archived)) thread.IsArchived = archived.GetBoolean();

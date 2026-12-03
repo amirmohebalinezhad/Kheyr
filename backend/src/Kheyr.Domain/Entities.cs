@@ -38,6 +38,11 @@ public class Thread
     public Guid UserId { get; set; }
     public long ClientThreadId { get; set; }
     public string? EncryptedPhoneNumber { get; set; }
+    /// <summary>
+    /// Raw counterpart number, stored only when the user opted in to unencrypted sync so spam
+    /// senders can be flagged server-side. Null for encrypted-only uploads.
+    /// </summary>
+    public string? PlaintextPhoneNumber { get; set; }
     public string? PhoneNumberHash { get; set; }
     public string? EncryptedContactName { get; set; }
     public DateTimeOffset? LastMessageAt { get; set; }

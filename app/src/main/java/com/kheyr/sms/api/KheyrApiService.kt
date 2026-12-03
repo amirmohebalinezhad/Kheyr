@@ -151,6 +151,7 @@ class KheyrApiService(
             // synced message would render as "incoming, received now". The address is the salted
             // hash, never the raw number (EncryptedFieldPolicy treats it as protected).
             put("hashed_address", event.hashedAddress)
+            event.plaintextAddress?.let { put("plaintext_address", it) }
             put("timestamp", event.timestamp.toString())
             put("direction", event.direction.name)
             put("status", event.status.name)
