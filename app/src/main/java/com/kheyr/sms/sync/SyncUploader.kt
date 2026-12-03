@@ -49,7 +49,7 @@ class SyncUploader(
             .filterIsInstance<InitialBackfillSyncRecord>()
             .filter { it.locallyDeletedBeforeSync }
             .map { it.queueId }
-        val payloads = records.mapNotNull { toUploadDto(it, addressHasher) }
+        val payloads = records.mapNotNull { toUploadDto(it, addressHasher, settings.plaintextUploads) }
         if (payloads.isEmpty()) {
             // Nothing to upload, but skipped pre-sync deletions still occupy rows; drop them.
             if (skippedDeletedBackfillIds.isNotEmpty()) queueStore.deleteUploaded(skippedDeletedBackfillIds)
@@ -67,11 +67,15 @@ class SyncUploader(
         return SyncUploadOutcome(payloads.size)
     }
 
-    private fun toUploadDto(record: SyncQueueRecord, addressHasher: PhoneIdentifierHasher): SyncUploadDto? = when (record) {
+    private fun toUploadDto(
+        record: SyncQueueRecord,
+        addressHasher: PhoneIdentifierHasher,
+        plaintext: Boolean,
+    ): SyncUploadDto? = when (record) {
         is InitialBackfillSyncRecord -> {
-            if (record.locallyDeletedBeforeSync) null else encryptedMessage(record.queueId, record.message, addressHasher)
+            if (record.locallyDeletedBeforeSync) null else messageEvent(record.queueId, record.message, addressHasher, plaintext)
         }
-        is MessageChangeSyncRecord -> encryptedMessage(record.queueId, record.message, addressHasher)
+        is MessageChangeSyncRecord -> messageEvent(record.queueId, record.message, addressHasher, plaintext)
         is DeleteEventSyncRecord -> SyncUploadDto(record.queueId, DeleteEventDto(record.messageId, record.deletedAt))
         is SpamStatusSyncRecord -> SyncUploadDto(record.queueId, SpamStatusDto(record.threadId, record.isSpam))
         is PinnedStatusSyncRecord -> SyncUploadDto(record.queueId, PinnedStatusDto(record.threadId, record.isPinned, record.pinnedAt))
@@ -86,13 +90,19 @@ class SyncUploader(
         )
     }
 
-    private fun encryptedMessage(queueId: Long, message: SmsMessage, addressHasher: PhoneIdentifierHasher): SyncUploadDto = SyncUploadDto(
+    private fun messageEvent(
+        queueId: Long,
+        message: SmsMessage,
+        addressHasher: PhoneIdentifierHasher,
+        plaintext: Boolean,
+    ): SyncUploadDto = SyncUploadDto(
         queueId = queueId,
         event = EncryptedSmsMessageDto(
             messageId = message.id,
             threadId = message.threadId,
             hashedAddress = addressHasher.hash(message.address),
-            encryptedBody = encryptor.encryptBody(message.body),
+            encryptedBody = if (plaintext) null else encryptor.encryptBody(message.body),
+            plaintextBody = if (plaintext) message.body else null,
             timestamp = message.timestamp,
             direction = message.direction,
             status = message.status,

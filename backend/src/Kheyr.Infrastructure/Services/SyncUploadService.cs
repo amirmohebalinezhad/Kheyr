@@ -174,6 +174,9 @@ public class SyncUploadService(KheyrDbContext db, SyncService syncService)
             }
 
             message.EncryptedBody = m.TryGetProperty("encrypted_body", out var body) ? body.GetString() ?? "" : message.EncryptedBody;
+            message.PlaintextBody = m.TryGetProperty("plaintext_body", out var plain) ? plain.GetString() : message.PlaintextBody;
+            if (m.TryGetProperty("hashed_address", out var hashed) && hashed.GetString() is { Length: > 0 } hash)
+                thread.PhoneNumberHash = hash;
             message.Timestamp = m.TryGetProperty("timestamp", out var ts)
                 ? DateTimeOffset.FromUnixTimeMilliseconds(ts.GetInt64())
                 : message.Timestamp;
@@ -202,7 +205,7 @@ public class SyncUploadService(KheyrDbContext db, SyncService syncService)
                 UserId = userId,
                 ThreadId = thread.Id,
                 ClientMessageId = clientMessageId,
-                EncryptedBody = ev.GetProperty("encrypted_body").GetString() ?? "",
+                EncryptedBody = ev.TryGetProperty("encrypted_body", out var initialBody) ? initialBody.GetString() ?? "" : "",
                 Direction = MessageDirection.Incoming,
                 Status = MessageStatus.Received,
                 Timestamp = DateTimeOffset.UtcNow,
@@ -213,9 +216,15 @@ public class SyncUploadService(KheyrDbContext db, SyncService syncService)
         }
         else
         {
-            message.EncryptedBody = ev.GetProperty("encrypted_body").GetString() ?? message.EncryptedBody;
+            if (ev.TryGetProperty("encrypted_body", out var updatedBody))
+                message.EncryptedBody = updatedBody.GetString() ?? message.EncryptedBody;
             message.UpdatedAt = DateTimeOffset.UtcNow;
         }
+
+        if (ev.TryGetProperty("plaintext_body", out var plaintext))
+            message.PlaintextBody = plaintext.GetString();
+        if (ev.TryGetProperty("hashed_address", out var hashed) && hashed.GetString() is { Length: > 0 } hash)
+            thread.PhoneNumberHash = hash;
 
         thread.LastMessageAt = message.Timestamp;
         await db.SaveChangesAsync(ct);

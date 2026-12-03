@@ -339,6 +339,7 @@ fun KheyrAppShell(
     var confirmMultipartSms by remember { mutableStateOf(preferences.confirmMultipartSms) }
     var undoSendEnabled by remember { mutableStateOf(preferences.undoSendEnabled) }
     var syncEnabled by remember { mutableStateOf(preferences.syncSettings().enabled) }
+    var plaintextSyncEnabled by remember { mutableStateOf(preferences.plaintextUploads) }
     var backupUnmeteredOnly by remember { mutableStateOf(preferences.backupUnmeteredOnly) }
     var onboardingStep by remember { mutableIntStateOf(0) }
     var showAccountSignIn by remember { mutableStateOf(false) }
@@ -1569,6 +1570,11 @@ fun KheyrAppShell(
                                 resumeSignal = resumeNonce,
                                 themePreference = themePreference,
                                 syncEnabled = syncEnabled,
+                                plaintextSyncEnabled = plaintextSyncEnabled,
+                                onPlaintextSyncChange = { enabled ->
+                                    plaintextSyncEnabled = enabled
+                                    preferences.plaintextUploads = enabled
+                                },
                                 backupUnmeteredOnly = backupUnmeteredOnly,
                                 onBackupUnmeteredOnlyChange = { enabled ->
                                     preferences.backupUnmeteredOnly = enabled

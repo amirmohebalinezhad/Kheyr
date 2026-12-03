@@ -189,17 +189,26 @@ class AppPreferences(context: Context) {
         enabled = prefs.getBoolean(KEY_SYNC_ENABLED, false),
         deviceId = prefs.getString(KEY_DEVICE_ID, null),
         lastSuccessfulUploadAt = prefs.getString(KEY_LAST_SYNC, null)?.let(Instant::parse),
+        plaintextUploads = prefs.getBoolean(KEY_SYNC_PLAINTEXT, false),
     )
 
     fun saveSyncSettings(settings: SyncSettings) {
         prefs.edit()
             .putBoolean(KEY_SYNC_ENABLED, settings.enabled)
+            .putBoolean(KEY_SYNC_PLAINTEXT, settings.plaintextUploads)
             .apply {
                 if (settings.deviceId == null) remove(KEY_DEVICE_ID) else putString(KEY_DEVICE_ID, settings.deviceId)
                 if (settings.lastSuccessfulUploadAt == null) remove(KEY_LAST_SYNC) else putString(KEY_LAST_SYNC, settings.lastSuccessfulUploadAt.toString())
             }
             .apply()
     }
+
+    /** Unencrypted-sync opt-in, persisted separately so a settings toggle does not rewrite device id. */
+    var plaintextUploads: Boolean
+        get() = prefs.getBoolean(KEY_SYNC_PLAINTEXT, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_SYNC_PLAINTEXT, value).apply()
+        }
 
     fun observeLastUpload(): Flow<Instant?> = callbackFlow {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -363,6 +372,7 @@ class AppPreferences(context: Context) {
         private const val KEY_VIBRATE = "vibrate"
         private const val KEY_GLOBAL_RINGTONE = "global_ringtone"
         private const val KEY_SYNC_ENABLED = "sync_enabled"
+        private const val KEY_SYNC_PLAINTEXT = "sync_plaintext_uploads"
         private const val KEY_DEVICE_ID = "device_id"
         private const val KEY_LAST_SYNC = "last_sync"
         private const val KEY_ACCESS_TOKEN = "access_token"

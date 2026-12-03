@@ -8,6 +8,7 @@ import java.time.Instant
 import javax.crypto.spec.SecretKeySpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -43,6 +44,28 @@ class SyncUploaderTest {
         assertTrue(api.uploaded.single().event is EncryptedSmsMessageDto)
         assertFalse(logger.messages.joinToString("\n").contains(plaintext))
         assertEquals(listOf(1L), store.uploadedQueueIds)
+    }
+
+    @Test fun plaintextModeSendsTheBodyUnencryptedAndNothingElse() {
+        val body = "کد ورود ۱۲۳۴۵۶"
+        val store = InMemoryQueueStore(
+            listOf(
+                MessageChangeSyncRecord(queueId = 1, createdAt = Instant.EPOCH, message = sms(body = body)),
+            ),
+        )
+        val api = CapturingApiClient()
+
+        val outcome = SyncUploader(
+            settingsProvider = { SyncSettings(enabled = true, deviceId = "device-1", plaintextUploads = true) },
+            queueStore = store,
+            apiClient = api,
+            encryptor = SmsBodyEncryptor(key),
+        ).uploadPending()
+
+        assertEquals(1, outcome.uploaded)
+        val event = api.uploaded.single().event as EncryptedSmsMessageDto
+        assertEquals(body, event.plaintextBody)
+        assertNull(event.encryptedBody)
     }
 
     @Test fun initialBackfillSkipsMessagesDeletedBeforeSyncWasEnabled() {

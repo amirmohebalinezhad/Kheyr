@@ -220,6 +220,9 @@ namespace Kheyr.Infrastructure.Migrations
                     b.Property<string>("EncryptedSender")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("PlaintextBody")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 

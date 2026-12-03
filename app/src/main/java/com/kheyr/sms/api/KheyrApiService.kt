@@ -143,7 +143,9 @@ class KheyrApiService(
             put("thread_id", event.threadId)
             // Send the full envelope (algorithm + nonce + ciphertext); the nonce is required to
             // decrypt and was previously dropped, making every synced body undecryptable.
-            put("encrypted_body", event.encryptedBody.wireFormat())
+            // In plaintext mode the ciphertext is absent by design and only `plaintext_body` goes.
+            event.encryptedBody?.let { put("encrypted_body", it.wireFormat()) }
+            event.plaintextBody?.let { put("plaintext_body", it) }
             // The DTO carries these and they were all being dropped, so a receiving device had no
             // way to place a message in time or tell an incoming one from an outgoing one - every
             // synced message would render as "incoming, received now". The address is the salted

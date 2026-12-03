@@ -1,0 +1,5 @@
+<resources>
+    <string name="sync_plaintext_title">Send message text unencrypted</string>
+    <string name="sync_plaintext_subtitle">Lets the server read messages to improve spam filtering</string>
+    <string name="sync_plaintext_warning">Only new messages are uploaded as plain text; messages already backed up stay encrypted. Anyone with access to the server can read these messages.</string>
+</resources>
