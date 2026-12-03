@@ -7,9 +7,12 @@ import android.content.SharedPreferences
 import android.net.Uri
 import android.provider.Telephony
 import android.util.Log
+import com.kheyr.sms.domain.SpamEvidence
 import com.kheyr.sms.preferences.AppPreferences
 import com.kheyr.sms.search.HistoryPage
 import com.kheyr.sms.search.searchHistoryPage
+import com.kheyr.sms.spam.SpamRescanAssessment
+import com.kheyr.sms.spam.SpamRescanMessage
 import com.kheyr.sms.sync.RoomSyncQueueStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -91,6 +94,54 @@ class SmsRepository(
     fun spamFolderSummary() = flow {
         emitAll(smsDao.spamFolderSummary(Instant.now().minus(7, ChronoUnit.DAYS)))
     }.flowOn(Dispatchers.IO)
+
+    /**
+     * Messages the active rule version has never judged. The SQL keeps the scan bounded to non-spam
+     * threads and skips conversations the user corrected; decoding the old evidence here only
+     * enriches the preview, so a malformed verdict is simply shown as "never checked".
+     */
+    suspend fun spamRescanMessages(activeRuleVersion: Int): List<SpamRescanMessage> = withContext(Dispatchers.IO) {
+        smsDao.spamRescanRows("1|$activeRuleVersion|%").map { row ->
+            SpamRescanMessage(
+                messageId = row.id,
+                threadId = row.threadId,
+                address = row.address,
+                displayName = row.displayName.ifBlank { row.address },
+                body = row.body,
+                timestamp = row.timestamp,
+                previousRuleVersion = SpamEvidence.decode(row.receiptEvidence)?.version,
+            )
+        }
+    }
+
+    /**
+     * Persists every verdict from the preview, then files the conversations behind the selected
+     * messages. Assessments are written even for messages the user left unchecked: they were
+     * rescanned, and recording that keeps them out of the next preview while leaving them in the
+     * inbox. Returns how many conversations actually left the inbox, so an already-spam thread or
+     * one corrected with "Not spam" in the meantime is not counted.
+     */
+    suspend fun applySpamRescan(
+        assessments: List<SpamRescanAssessment>,
+        spamThreadIds: Set<Long>,
+    ): Int = withContext(Dispatchers.IO) {
+        smsDao.applySpamAssessments(
+            assessments.map { assessment ->
+                SpamAssessmentUpdate(
+                    messageId = assessment.messageId,
+                    evidence = assessment.evidence,
+                    score = assessment.score,
+                    category = assessment.category,
+                )
+            },
+        )
+        var moved = 0
+        spamThreadIds.forEach { threadId ->
+            val wasSpam = smsDao.isThreadSpam(threadId) == true
+            if (autoMarkSpam(threadId) && !wasSpam) moved++
+        }
+        moved
+    }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun spamCleanupPreview(days: Int): kotlinx.coroutines.flow.Flow<SpamCleanupPreview> {

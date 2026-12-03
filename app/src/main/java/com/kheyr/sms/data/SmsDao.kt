@@ -22,6 +22,29 @@ private const val PIN_LIST = """
 
 data class SpamFolderSummary(val conversations: Int, val received: Int, val lastSevenDays: Int)
 
+/**
+ * One incoming message the active rule pack has never scored, joined with the sender name the
+ * preview row needs. [receiptEvidence] carries the previous verdict's version so the screen can
+ * tell "never checked" apart from "checked by an older pack".
+ */
+data class SpamRescanRow(
+    val id: Long,
+    val threadId: Long,
+    val address: String,
+    val displayName: String,
+    val body: String,
+    val timestamp: Instant,
+    val receiptEvidence: String?,
+)
+
+/** The column changes a completed rescan writes back for one message. */
+data class SpamAssessmentUpdate(
+    val messageId: Long,
+    val evidence: String,
+    val score: Int,
+    val category: String?,
+)
+
 data class SpamCleanupPreview(val eligible: Int, val saved: Int)
 data class SpamCleanupTarget(val id: Long, val threadId: Long, val telephonyId: Long?)
 private const val OLD_SPAM = " FROM messages m JOIN thread_state s ON s.threadId = m.threadId WHERE s.isSpam = 1 AND m.timestamp < :cutoff"
@@ -117,6 +140,17 @@ interface SmsDao {
     """)
     fun attachReceiptEvidence(providerId: Long, thread: Long, receivedAt: Instant, evidence: String, score: Int, category: String?)
 
+    @Query("""
+        UPDATE messages SET receiptEvidence = :evidence, spamScore = :score, categoryId = :category
+        WHERE id = :messageId AND direction = 'Incoming'
+    """)
+    fun updateSpamAssessment(messageId: Long, evidence: String, score: Int, category: String?)
+
+    @Transaction
+    fun applySpamAssessments(updates: List<SpamAssessmentUpdate>) {
+        updates.forEach { updateSpamAssessment(it.messageId, it.evidence, it.score, it.category) }
+    }
+
     @Transaction
     fun insertOutgoingSms(message: SmsMessageEntity): Long = insertSms(message.copy(direction = MessageDirection.Outgoing))
 
@@ -162,6 +196,28 @@ interface SmsDao {
         ORDER BY m.timestamp DESC
     """)
     fun spamThreads(): List<ThreadWithLatestMessage>
+
+    /**
+     * Incoming messages the current rule pack has not scored.
+     *
+     * A current verdict is encoded with a `1|<version>|` prefix, so anything else - an older
+     * version, a malformed row, or no evidence at all - is a candidate. Spam threads are skipped
+     * because their messages are already out of the inbox, and `userNotSpam` threads because an
+     * automatic rescan must not override a "Not spam" correction. Archived threads stay in scope:
+     * archiving only hides a conversation, it does not make its messages non-spam.
+     */
+    @Query("""
+        SELECT m.id, m.threadId, m.address, t.displayName, m.body, m.timestamp, m.receiptEvidence
+        FROM messages m
+        JOIN threads t ON t.id = m.threadId
+        LEFT JOIN thread_state s ON s.threadId = m.threadId
+        WHERE m.direction = 'Incoming'
+          AND COALESCE(s.isSpam, 0) = 0
+          AND COALESCE(s.userNotSpam, 0) = 0
+          AND (m.receiptEvidence IS NULL OR m.receiptEvidence NOT LIKE :currentEvidencePrefix)
+        ORDER BY m.timestamp DESC, m.id DESC
+    """)
+    fun spamRescanRows(currentEvidencePrefix: String): List<SpamRescanRow>
 
     @Query("""
         SELECT COUNT(DISTINCT m.threadId) AS conversations,

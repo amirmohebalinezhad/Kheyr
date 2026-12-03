@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun SpamRuleUpdateSetting(resumeSignal: Int) {
+internal fun SpamRuleUpdateSetting(resumeSignal: Int, onRescan: () -> Unit) {
     val context = LocalContext.current
     val updater = remember(context) { CheckSpamRules(context) }
     val preferences = remember(context) { AppPreferences(context) }
@@ -42,6 +42,12 @@ internal fun SpamRuleUpdateSetting(resumeSignal: Int) {
     var outcome by remember { mutableStateOf<RuleCheckOutcome?>(null) }
     var checking by remember { mutableStateOf(false) }
     LaunchedEffect(updater, resumeSignal) { pack = withContext(Dispatchers.IO) { updater.active() } }
+    KheyrNavRow(
+        icon = KheyrIcons.Shield,
+        title = stringResource(R.string.spam_rescan_title),
+        subtitle = stringResource(R.string.spam_rescan_subtitle),
+        onClick = onRescan,
+    )
     KheyrNavRow(KheyrIcons.Shield, stringResource(R.string.rule_download_policy),
         subtitle = stringResource(policy.label), onClick = { choosePolicy = true })
     if (choosePolicy) androidx.compose.material3.AlertDialog(

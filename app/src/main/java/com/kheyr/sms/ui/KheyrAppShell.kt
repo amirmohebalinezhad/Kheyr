@@ -94,6 +94,8 @@ import com.kheyr.sms.onboarding.OnboardingCopy
 import com.kheyr.sms.preferences.AppPreferences
 import com.kheyr.sms.receiver.ActiveConversation
 import com.kheyr.sms.receiver.IncomingSmsNotifications
+import com.kheyr.sms.spam.CheckSpamRules
+import com.kheyr.sms.spam.SpamRuleRescan
 import com.kheyr.sms.settings.HelpFeedbackModel
 import com.kheyr.sms.settings.NotificationSettings
 import com.kheyr.sms.settings.SettingsCategory
@@ -119,7 +121,7 @@ import com.kheyr.sms.util.JalaliDateFormatter
 import java.time.Instant
 import kotlin.math.roundToInt
 
-enum class AppScreen { Onboarding, Main, NewMessage, Conversation, SettingsDetail, DesktopSync, Help }
+enum class AppScreen { Onboarding, Main, NewMessage, Conversation, SettingsDetail, SpamRescan, DesktopSync, Help }
 
 private sealed interface InboxPane {
     data object List : InboxPane
@@ -516,6 +518,10 @@ fun KheyrAppShell(
                 screen = AppScreen.Main
                 selectedTab = MainTab.Settings
             }
+            screen == AppScreen.SpamRescan -> {
+                screen = AppScreen.SettingsDetail
+                selectedTab = MainTab.Settings
+            }
             screen in listOf(AppScreen.DesktopSync, AppScreen.Help) -> {
                 screen = AppScreen.Main
                 selectedTab = MainTab.Chats
@@ -527,6 +533,7 @@ fun KheyrAppShell(
         screen == AppScreen.Conversation ||
             screen == AppScreen.NewMessage ||
             screen == AppScreen.SettingsDetail ||
+            screen == AppScreen.SpamRescan ||
             screen in listOf(AppScreen.DesktopSync, AppScreen.Help)
         ))
 
@@ -1634,6 +1641,7 @@ fun KheyrAppShell(
                                     selectedTab = MainTab.Chats
                                     screen = AppScreen.Main
                                 },
+                                onRescanSpam = { screen = AppScreen.SpamRescan },
                                 onNotificationChange = { updated ->
                                     val previous = notificationSettings
                                     notificationSettings = updated
@@ -1690,6 +1698,34 @@ fun KheyrAppShell(
                         }
                         AppScreen.DesktopSync -> DesktopSyncScreen(api = api, signedIn = signedIn, onStatus = { statusMessage = it })
                         AppScreen.Help -> HelpScreen()
+                        AppScreen.SpamRescan -> SpamRescanScreen(
+                            load = {
+                                withContext(Dispatchers.IO) {
+                                    val active = CheckSpamRules(context).active()
+                                    // Same contact test as the receive path, built once for the whole
+                                    // scan instead of querying the contacts provider per message.
+                                    val contactKeys = contactRepository.loadContacts()
+                                        .mapTo(mutableSetOf()) { PhoneNumberNormalizer.matchKey(it.phoneNumber) }
+                                    val messages = repository.spamRescanMessages(active.version)
+                                    SpamRuleRescan().scan(messages, active) { sender ->
+                                        PhoneNumberNormalizer.matchKey(sender) in contactKeys
+                                    }
+                                }
+                            },
+                            apply = { assessments, threads -> repository.applySpamRescan(assessments, threads) },
+                            onApplied = { moved ->
+                                statusMessage = if (moved > 0) {
+                                    context.resources.getQuantityString(R.plurals.spam_rescan_applied, moved, moved)
+                                } else {
+                                    context.getString(R.string.spam_rescan_applied_none)
+                                }
+                                refreshThreadsLocal()
+                                screen = AppScreen.SettingsDetail
+                                settingsCategory = SettingsCategory.SpamProtection
+                                selectedTab = MainTab.Settings
+                            },
+                            onBack = { navigateBack() },
+                        )
                     }
                 }
 
@@ -1825,6 +1861,7 @@ fun KheyrAppShell(
                             bottom = when (screen) {
                                 AppScreen.Main -> KheyrChromeInsets.bottomNav() + 6.dp
                                 AppScreen.Conversation -> 104.dp
+                                AppScreen.SpamRescan -> 104.dp
                                 else -> 24.dp
                             },
                         ),
@@ -2182,6 +2219,7 @@ private fun ShellTopAppBar(
     val title = when {
         selectionMode -> "$selectedCount selected"
         screen == AppScreen.SettingsDetail -> settingsCategory?.let { settingsDisplayTitle(it) } ?: "Settings"
+        screen == AppScreen.SpamRescan -> androidx.compose.ui.res.stringResource(R.string.spam_rescan_screen_title)
         screen == AppScreen.DesktopSync -> "Desktop sync"
         screen == AppScreen.Help -> "Help & feedback"
         screen == AppScreen.Main -> when (selectedTab) {
@@ -2193,6 +2231,7 @@ private fun ShellTopAppBar(
     val subtitle = when {
         selectionMode -> "Tap to add more"
         screen == AppScreen.SettingsDetail -> "Settings"
+        screen == AppScreen.SpamRescan -> androidx.compose.ui.res.stringResource(R.string.spam_rescan_screen_subtitle)
         screen == AppScreen.DesktopSync -> "Link a computer"
         screen == AppScreen.Help -> "We read every message"
         screen == AppScreen.Main -> when (selectedTab) {
@@ -2226,7 +2265,7 @@ private fun ShellTopAppBar(
                     )
                 }
             }
-            screen == AppScreen.DesktopSync || screen == AppScreen.Help -> {
+            screen == AppScreen.DesktopSync || screen == AppScreen.Help || screen == AppScreen.SpamRescan -> {
                 {
                     KheyrIconButton(
                         icon = Icons.AutoMirrored.Filled.ArrowBack,
